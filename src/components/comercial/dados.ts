@@ -1,0 +1,168 @@
+// Acesso a dados do módulo Comercial. Supabase direto, sem estado global —
+// cada tela carrega o que precisa com estas funções.
+
+import { supabase } from '../../lib/supabase'
+import type {
+  CrmProfile, CrmFunnel, CrmStage, CrmLead, CrmLote, CrmLoteStatus, CrmCadenceStep, CrmTask,
+} from '../../lib/types'
+import { addDias, hojeISO } from '../crm/constants'
+import { FUNIL_PROSPECCAO, ETAPAS_PROSPECCAO, CLASSE_PADRAO, DIAS_SEMANA } from './constants'
+
+type Resposta = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+
+/** Busca todas as linhas, de 1000 em 1000 (o Supabase corta em 1000 por padrão).
+    A consulta precisa ter ordem estável — inclua `.order('id')` no fim. */
+export async function buscarTodos<T>(montar: (de: number, ate: number) => Resposta, pagina = 1000): Promise<{ data: T[]; error: string | null }> {
+  const todas: T[] = []
+  for (let de = 0; ; de += pagina) {
+    const { data, error } = await montar(de, de + pagina - 1)
+    if (error) return { data: todas, error: error.message }
+    const lote = (data ?? []) as T[]
+    todas.push(...lote)
+    if (lote.length < pagina) break
+  }
+  return { data: todas, error: null }
+}
+
+export interface Eu {
+  id:           string
+  nome:         string
+  primeiroNome: string
+}
+
+export async function carregarEu(): Promise<{ me: Eu | null; profiles: CrmProfile[] }> {
+  const [{ data: auth }, { data: pf }] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.from('nexla_profiles').select('id, full_name, role'),
+  ])
+  const profiles = (pf ?? []) as CrmProfile[]
+  const u = auth.user
+  if (!u) return { me: null, profiles }
+  const nome = profiles.find(p => p.id === u.id)?.full_name?.trim() || u.email || 'Usuário'
+  return { me: { id: u.id, nome, primeiroNome: nome.split(/[\s@]+/)[0] }, profiles }
+}
+
+/** As migrations do Comercial já rodaram? (044 segmentos, 045 lotes, 046 mensagens) */
+export async function comercialDisponivel(): Promise<{ segmentos: boolean; lotes: boolean; templates: boolean }> {
+  const [s, l, t] = await Promise.all([
+    supabase.from('crm_segments').select('id').limit(1),
+    supabase.from('crm_lotes').select('id').limit(1),
+    supabase.from('crm_templates').select('id').limit(1),
+  ])
+  return { segmentos: !s.error, lotes: !l.error, templates: !t.error }
+}
+
+/** Funil Prospecção com as etapas da operação em lote — cria o que faltar. */
+export async function garantirFunilProspeccao(): Promise<{ funil: CrmFunnel; stages: CrmStage[] } | null> {
+  const { data: fns } = await supabase.from('crm_funnels').select('*').eq('nome', FUNIL_PROSPECCAO).order('posicao').limit(1)
+  let funil = (fns ?? [])[0] as CrmFunnel | undefined
+  if (!funil) {
+    const { count } = await supabase.from('crm_funnels').select('id', { count: 'exact', head: true })
+    const { data: nf, error } = await supabase.from('crm_funnels')
+      .insert({ nome: FUNIL_PROSPECCAO, posicao: count ?? 0 }).select().single()
+    if (error || !nf) return null
+    funil = nf as CrmFunnel
+  }
+  const { data: st } = await supabase.from('crm_stages').select('*').eq('funil_id', funil.id).order('posicao')
+  let stages = (st ?? []) as CrmStage[]
+  const faltam = ETAPAS_PROSPECCAO.filter(e => !stages.some(s => s.nome === e.nome))
+  if (faltam.length) {
+    const { data: ns } = await supabase.from('crm_stages')
+      .insert(faltam.map(e => ({ ...e, funil_id: funil!.id }))).select()
+    stages = [...stages, ...((ns ?? []) as CrmStage[])].sort((a, b) => a.posicao - b.posicao)
+  }
+  return { funil, stages }
+}
+
+/** 'preparando' antes do disparo, 'em_cadencia' a partir dele; 'encerrado' vem do banco. */
+export function statusLote(lote: Pick<CrmLote, 'status' | 'data_disparo'>, hoje = hojeISO()): CrmLoteStatus {
+  if (lote.status === 'encerrado') return 'encerrado'
+  return lote.data_disparo > hoje ? 'preparando' : 'em_cadencia'
+}
+
+export const STATUS_LOTE: Record<CrmLoteStatus, { label: string; chip: string }> = {
+  preparando:  { label: 'Preparando',   chip: 'bg-sky-500/15 text-sky-300 ring-sky-500/25' },
+  em_cadencia: { label: 'Em cadência',  chip: 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/25' },
+  encerrado:   { label: 'Encerrado',    chip: 'bg-slate-500/15 text-slate-300 ring-slate-500/25' },
+}
+
+/** Próxima terça (se hoje é terça, a da semana que vem — o D-1 é na segunda). */
+export function proximaTerca(base = hojeISO()): string {
+  const d = new Date(`${base}T00:00:00`)
+  const faltam = (2 - d.getDay() + 7) % 7 || 7
+  return addDias(base, faltam)
+}
+
+export function diaSemana(iso: string): string {
+  return DIAS_SEMANA[new Date(`${iso.slice(0, 10)}T00:00:00`).getDay()]
+}
+
+/** Passo vale para a classe do lead? Sem classe = B. */
+export function passoValeParaClasse(passo: Pick<CrmCadenceStep, 'somente_classes'>, classe?: string | null): boolean {
+  const so = passo.somente_classes
+  return !so || so.length === 0 || so.includes((classe || CLASSE_PADRAO) as 'A' | 'B' | 'C')
+}
+
+/** Linhas de crm_tasks de um lote: data_disparo + dia_offset, respeitando a classe. */
+export function montarTarefasLote(
+  lote: Pick<CrmLote, 'id' | 'data_disparo' | 'cadence_id'>,
+  leads: CrmLead[],
+  passos: CrmCadenceStep[],
+  resp: { id: string | null; nome: string | null },
+) {
+  return leads.flatMap(lead => passos
+    .filter(p => passoValeParaClasse(p, lead.classe))
+    .map(p => ({
+      lead_id:          lead.id,
+      lote_id:          lote.id,
+      titulo:           p.titulo,
+      descricao:        p.descricao,
+      canal:            p.canal,
+      due_date:         addDias(lote.data_disparo, p.dia_offset),
+      cadence_id:       lote.cadence_id,
+      step_id:          p.id,
+      dia_offset:       p.dia_offset,
+      responsavel_id:   resp.id,
+      responsavel_nome: resp.nome,
+    })))
+}
+
+function emPedacos<T>(itens: T[], tamanho: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < itens.length; i += tamanho) out.push(itens.slice(i, i + tamanho))
+  return out
+}
+
+/** Tira os leads da cadência: os toques pendentes da régua viram 'cancelado'
+    (fechados, mas não contam como feitos). */
+export async function cancelarToquesPendentes(leadIds: string[]): Promise<string | null> {
+  for (const ids of emPedacos(leadIds, 100)) {
+    const { error } = await supabase.from('crm_tasks')
+      .update({ concluida: true, resultado: 'cancelado' })
+      .in('lead_id', ids).eq('concluida', false).not('cadence_id', 'is', null)
+    if (error) return error.message
+  }
+  return null
+}
+
+/** Busca as tarefas de um conjunto de leads (em pedaços, para não estourar a URL). */
+export async function tarefasDosLeads(leadIds: string[]): Promise<CrmTask[]> {
+  const out: CrmTask[] = []
+  for (const ids of emPedacos(leadIds, 100)) {
+    const { data } = await supabase.from('crm_tasks').select('*').in('lead_id', ids)
+    out.push(...((data ?? []) as CrmTask[]))
+  }
+  return out
+}
+
+/** Lote sem nenhum toque pendente, depois do disparo, vira 'encerrado'. */
+export async function encerrarLotesConcluidos(lotes: CrmLote[], tarefas: Pick<CrmTask, 'lote_id' | 'concluida'>[]): Promise<string[]> {
+  const hoje = hojeISO()
+  const encerrar = lotes.filter(l => {
+    if (l.status === 'encerrado' || l.data_disparo > hoje) return false
+    const doLote = tarefas.filter(t => t.lote_id === l.id)
+    return doLote.length > 0 && doLote.every(t => t.concluida)
+  }).map(l => l.id)
+  if (encerrar.length) await supabase.from('crm_lotes').update({ status: 'encerrado' }).in('id', encerrar)
+  return encerrar
+}

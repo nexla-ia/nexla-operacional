@@ -2,17 +2,20 @@ import { useEffect, useState } from 'react'
 import {
   X, Loader2, Trash2, Phone, Mail, MessageCircle, Plus, Send, Trophy,
   CalendarClock, Square, CheckSquare, History, Tag as TagIcon, Building2, Clock, Repeat,
+  Reply, PauseCircle, Ban, BookOpen, ChevronDown, Instagram, MinusSquare,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { maskBRL, parseBRL, numToMask, maskPhone } from '../../lib/utils'
 import type {
   CrmLead, CrmStage, CrmProfile, CrmTask, CrmInteraction, CrmInteractionType,
-  CrmCadence, CrmCadenceStep, CrmCanal,
+  CrmCadence, CrmCadenceStep, CrmCanal, CrmSegment, CrmClasse,
 } from '../../lib/types'
 import {
-  TEMPERATURAS, ORIGENS, INTERACTION_META, INTERACAO_MANUAL, CANAIS, canalOf, labelDia,
-  iniciais, fmtBRL, fmtDataBR, fmtDataHoraBR, relTime, waLink, soDigitos, diasDesde, diasAte,
+  TEMPERATURAS, ORIGENS, INTERACTION_META, INTERACAO_MANUAL, canaisDisponiveis, canalOf, labelDia,
+  iniciais, fmtBRL, fmtDataBR, fmtDataHoraBR, relTime, waLink, soDigitos, diasDesde, diasAte, cancelada,
 } from './constants'
+import { CLASSES, TRATAMENTOS, FONTES_LEAD } from '../comercial/constants'
+import { instagramUrl } from '../comercial/templates'
 
 const inputCls = `w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
   placeholder-slate-500 focus:outline-none focus:border-indigo-500/40 transition-colors`
@@ -35,11 +38,18 @@ interface Props {
   cadences:          CrmCadence[]
   passosDa:          (cadenceId: string) => CrmCadenceStep[]
   onAplicarCadencia: (lead: CrmLead, cadenceId: string, base?: string) => Promise<void>
+  /** Migration 044 aplicada: qualificação, segmento, playbook e resultados. */
+  comercialOk?:  boolean
+  segmentos?:    CrmSegment[]
+  onRespondeu?:  () => void
+  onAgoraNao?:   () => Promise<void>
+  onPediuParar?: () => Promise<void>
 }
 
 export default function LeadPanel({
   lead, stages, profiles, me, onClose, onPatch, onStageChange, onDelete,
   onTasksChanged, onToggleTask, cadenciaOk, cadences, passosDa, onAplicarCadencia,
+  comercialOk = false, segmentos = [], onRespondeu, onAgoraNao, onPediuParar,
 }: Props) {
   const [interacoes, setInteracoes] = useState<CrmInteraction[]>([])
   const [tarefas, setTarefas]       = useState<CrmTask[]>([])
@@ -51,11 +61,13 @@ export default function LeadPanel({
   const [aplicando, setAplicando]   = useState(false)
   const [novaTag, setNovaTag]       = useState('')
   const [confirmDel, setConfirmDel] = useState(false)
+  const [playbookAberto, setPlaybookAberto] = useState(false)
+  const [processando, setProcessando] = useState(false)
 
   const stage = stages.find(s => s.id === lead.stage_id) ?? null
   const cor   = stage?.cor ?? '#6366f1'
 
-  useEffect(() => { carregar() }, [lead.id, lead.stage_id, lead.status])
+  useEffect(() => { carregar() }, [lead.id, lead.stage_id, lead.status, lead.respondeu_em, lead.retomar_em, lead.nao_contatar])
 
   async function carregar() {
     setCarregando(true)
@@ -129,8 +141,19 @@ export default function LeadPanel({
     setNovaTag('')
   }
 
+  async function rodar(fn?: () => Promise<void>) {
+    if (!fn) return
+    setProcessando(true)
+    await fn()
+    setProcessando(false)
+  }
+
+  const segmento = segmentos.find(sg => sg.id === lead.segmento_id) ?? null
+  const temPlaybook = !!segmento && (segmento.objecoes.length > 0 || segmento.perguntas_diagnostico.length > 0)
+  const instaUrl = instagramUrl(lead.instagram)
   const tel = soDigitos(lead.telefone)
-  const tarefasFeitas  = tarefas.filter(t => t.concluida)
+  const tarefasFeitas  = tarefas.filter(t => t.concluida && !cancelada(t))
+  const tarefasAtivas  = tarefas.filter(t => !cancelada(t))
   const temRegua       = tarefas.some(t => t.cadence_id)
   const statusChip = lead.status === 'ganho'
     ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25'
@@ -167,6 +190,16 @@ export default function LeadPanel({
                 <span className="text-slate-500 text-[11px] inline-flex items-center gap-1">
                   <Clock className="w-3 h-3" />{diasDesde(lead.data_entrada_etapa)}d na etapa
                 </span>
+                {lead.nao_contatar && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full ring-1 font-semibold bg-red-500/15 text-red-300 ring-red-500/25 inline-flex items-center gap-1">
+                    <Ban className="w-3 h-3" /> Não contatar
+                  </span>
+                )}
+                {lead.retomar_em && !lead.nao_contatar && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full ring-1 bg-teal-500/15 text-teal-300 ring-teal-500/25">
+                    retomar {fmtDataBR(lead.retomar_em)}
+                  </span>
+                )}
               </div>
             </div>
             <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors shrink-0">
@@ -191,7 +224,33 @@ export default function LeadPanel({
                 ${lead.email ? 'bg-white/[0.04] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.08]' : 'bg-white/[0.03] text-slate-600 ring-1 ring-white/[0.06] pointer-events-none'}`}>
               <Mail className="w-3.5 h-3.5" /> E-mail
             </a>
+            {comercialOk && instaUrl && (
+              <a href={instaUrl} target="_blank" rel="noopener noreferrer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-pink-500/10 text-pink-300 ring-1 ring-pink-500/20 hover:bg-pink-500/20 transition-colors">
+                <Instagram className="w-3.5 h-3.5" /> Instagram
+              </a>
+            )}
           </div>
+
+          {/* Resultado do contato: tira o lead da cadência */}
+          {comercialOk && lead.status === 'aberto' && !lead.nao_contatar && (
+            <div className="flex items-center gap-2 mt-2">
+              <button onClick={onRespondeu} disabled={processando}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors">
+                <Reply className="w-3.5 h-3.5" /> Respondeu
+              </button>
+              <button onClick={() => rodar(onAgoraNao)} disabled={processando}
+                title="Volta para um lote em 30 dias"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-white/[0.04] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.08] disabled:opacity-50 transition-colors">
+                {processando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PauseCircle className="w-3.5 h-3.5" />} Agora não
+              </button>
+              <button onClick={() => rodar(onPediuParar)} disabled={processando}
+                title="Nunca mais contatar (LGPD)"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-red-500/10 text-red-300 ring-1 ring-red-500/20 hover:bg-red-500/20 disabled:opacity-50 transition-colors">
+                <Ban className="w-3.5 h-3.5" /> Pediu para parar
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ── Conteúdo ── */}
@@ -219,6 +278,54 @@ export default function LeadPanel({
               </div>
             </div>
           </div>
+
+          {/* Playbook do segmento: objeções e perguntas para a ligação ou reunião */}
+          {comercialOk && temPlaybook && segmento && (
+            <div className="rounded-2xl bg-indigo-500/[0.05] border border-indigo-500/20">
+              <button onClick={() => setPlaybookAberto(a => !a)} className="w-full flex items-center gap-2 px-3.5 py-2.5 text-left">
+                <BookOpen className="w-3.5 h-3.5 text-indigo-300" />
+                <span className="flex-1 text-indigo-100 text-xs font-semibold">Playbook · {segmento.nome}</span>
+                <span className="text-indigo-300/70 text-[10px]">
+                  {segmento.objecoes.length} objeções · {segmento.perguntas_diagnostico.length} perguntas
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-indigo-300 transition-transform ${playbookAberto ? 'rotate-180' : ''}`} />
+              </button>
+              {playbookAberto && (
+                <div className="px-3.5 pb-3.5 space-y-4">
+                  {segmento.perguntas_diagnostico.length > 0 && (
+                    <div>
+                      <p className={rotuloCls}>Perguntas de diagnóstico</p>
+                      <ol className="space-y-1 list-decimal list-inside">
+                        {segmento.perguntas_diagnostico.map((q, i) => (
+                          <li key={i} className="text-slate-300 text-[11px] leading-relaxed">{q}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                  {segmento.objecoes.length > 0 && (
+                    <div className="space-y-2">
+                      <p className={rotuloCls}>Objeções</p>
+                      {segmento.objecoes.map((o, i) => (
+                        <details key={i} className="group rounded-xl bg-white/[0.03] border border-white/[0.06]">
+                          <summary className="cursor-pointer list-none px-3 py-2 text-white text-[11px] font-medium flex items-center gap-2">
+                            <ChevronDown className="w-3 h-3 text-slate-500 group-open:rotate-180 transition-transform" />
+                            “{o.objecao}”
+                          </summary>
+                          <p className="px-3 pb-2.5 text-slate-300 text-[11px] leading-relaxed">{o.resposta}</p>
+                        </details>
+                      ))}
+                    </div>
+                  )}
+                  {segmento.demo_url && (
+                    <a href={segmento.demo_url} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex text-indigo-300 text-[11px] hover:text-indigo-200 underline underline-offset-2">
+                      Abrir vídeo da demo
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Registrar interação */}
           <div>
@@ -288,6 +395,61 @@ export default function LeadPanel({
               </div>
             </div>
 
+            {/* Qualificação (prospecção em lote) */}
+            {comercialOk && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className={rotuloCls}>Segmento</label>
+                  <select className={selectCls} value={lead.segmento_id ?? ''}
+                    onChange={e => onPatch(lead.id, { segmento_id: e.target.value || null })}>
+                    <option value="">Sem segmento</option>
+                    {segmentos.map(sg => <option key={sg.id} value={sg.id}>{sg.nome}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={rotuloCls}>Tratamento</label>
+                  <select className={selectCls} value={lead.tratamento ?? ''}
+                    onChange={e => onPatch(lead.id, { tratamento: e.target.value || null })}>
+                    <option value="">—</option>
+                    {TRATAMENTOS.map(t => <option key={t} value={t}>{t}</option>)}
+                    {lead.tratamento && !TRATAMENTOS.includes(lead.tratamento) && <option value={lead.tratamento}>{lead.tratamento}</option>}
+                  </select>
+                </div>
+                <Campo leadId={lead.id} rotulo="Cidade" valor={lead.cidade ?? ''}
+                  onSave={v => onPatch(lead.id, { cidade: v || null })} placeholder="Vilhena" />
+                <Campo leadId={lead.id} rotulo="Área de atuação" valor={lead.area_atuacao ?? ''}
+                  onSave={v => onPatch(lead.id, { area_atuacao: v || null })} placeholder="Previdenciário" />
+                <Campo leadId={lead.id} rotulo="Instagram" valor={lead.instagram ?? ''}
+                  onSave={v => onPatch(lead.id, { instagram: v || null })} placeholder="@escritorio" />
+                <div>
+                  <label className={rotuloCls}>Fonte do lead</label>
+                  <select className={selectCls} value={lead.fonte_lead ?? ''}
+                    onChange={e => onPatch(lead.id, { fonte_lead: e.target.value || null })}>
+                    <option value="">—</option>
+                    {FONTES_LEAD.map(f => <option key={f} value={f}>{f}</option>)}
+                    {lead.fonte_lead && !FONTES_LEAD.includes(lead.fonte_lead) && <option value={lead.fonte_lead}>{lead.fonte_lead}</option>}
+                  </select>
+                </div>
+                <div>
+                  <label className={rotuloCls}>Classe</label>
+                  <div className="flex gap-1.5">
+                    {CLASSES.map(c => (
+                      <button key={c} onClick={() => onPatch(lead.id, { classe: lead.classe === c ? null : c as CrmClasse })}
+                        className={`flex-1 py-2 rounded-xl text-[11px] font-semibold ring-1 transition-all
+                          ${lead.classe === c ? 'bg-indigo-500/20 text-indigo-200 ring-indigo-500/40' : 'bg-white/[0.02] text-slate-500 ring-white/[0.06] hover:text-slate-300'}`}>
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 mt-5 cursor-pointer">
+                  <input type="checkbox" checked={!!lead.anuncia} onChange={e => onPatch(lead.id, { anuncia: e.target.checked })}
+                    className="w-3.5 h-3.5 accent-indigo-500" />
+                  <span className="text-slate-300 text-xs">Anuncia (tráfego pago)</span>
+                </label>
+              </div>
+            )}
+
             {/* Tags */}
             <div>
               <label className={rotuloCls}>Tags</label>
@@ -335,7 +497,7 @@ export default function LeadPanel({
             <div className="flex items-center justify-between mb-2">
               <label className={`${rotuloCls} mb-0`}>
                 {temRegua ? 'Régua de follow-up' : 'Tarefas'}
-                {tarefas.length > 0 && ` · ${tarefasFeitas.length}/${tarefas.length} toques`}
+                {tarefasAtivas.length > 0 && ` · ${tarefasFeitas.length}/${tarefasAtivas.length} toques`}
               </label>
               <button onClick={() => setNovaTarefa({ titulo: '', due_date: '', canal: 'whatsapp' })}
                 className="inline-flex items-center gap-1 text-[11px] text-indigo-300 hover:text-indigo-200 transition-colors">
@@ -343,10 +505,10 @@ export default function LeadPanel({
               </button>
             </div>
 
-            {tarefas.length > 0 && (
+            {tarefasAtivas.length > 0 && (
               <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden mb-3">
                 <div className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${Math.round((tarefasFeitas.length / tarefas.length) * 100)}%` }} />
+                  style={{ width: `${Math.round((tarefasFeitas.length / tarefasAtivas.length) * 100)}%` }} />
               </div>
             )}
 
@@ -371,7 +533,7 @@ export default function LeadPanel({
                   {cadenciaOk && (
                     <select value={novaTarefa.canal} onChange={e => setNovaTarefa({ ...novaTarefa, canal: e.target.value as CrmCanal })}
                       className={`${selectCls} w-[120px] shrink-0`}>
-                      {CANAIS.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+                      {canaisDisponiveis(comercialOk).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
                     </select>
                   )}
                   <input type="date" value={novaTarefa.due_date} onChange={e => setNovaTarefa({ ...novaTarefa, due_date: e.target.value })}
@@ -396,14 +558,21 @@ export default function LeadPanel({
                 const d = diasAte(t.due_date)
                 const atrasada = !t.concluida && d !== null && d < 0
                 const canal = canalOf(t.canal)
+                const cancel = cancelada(t)
                 return (
                   <div key={t.id} className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl border transition-colors
                     ${atrasada ? 'bg-red-500/[0.05] border-red-500/20' : 'bg-white/[0.02] border-white/[0.06]'}`}>
-                    <button onClick={() => alternarTarefa(t)}
-                      title={t.concluida ? 'Reabrir toque' : 'Marcar como feito'}
-                      className={`shrink-0 transition-colors ${t.concluida ? 'text-emerald-400 hover:text-slate-400' : 'text-slate-500 hover:text-emerald-400'}`}>
-                      {t.concluida ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-                    </button>
+                    {cancel ? (
+                      <span title="Cancelado: o lead saiu da cadência" className="shrink-0 text-slate-600">
+                        <MinusSquare className="w-4 h-4" />
+                      </span>
+                    ) : (
+                      <button onClick={() => alternarTarefa(t)}
+                        title={t.concluida ? 'Reabrir toque' : 'Marcar como feito'}
+                        className={`shrink-0 transition-colors ${t.concluida ? 'text-emerald-400 hover:text-slate-400' : 'text-slate-500 hover:text-emerald-400'}`}>
+                        {t.concluida ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+                      </button>
+                    )}
 
                     {cadenciaOk && (
                       <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg ring-1 shrink-0 ${canal.tone}`}
@@ -413,7 +582,11 @@ export default function LeadPanel({
                     )}
 
                     <div className="flex-1 min-w-0">
-                      <p className={`text-xs truncate ${t.concluida ? 'text-slate-500 line-through' : 'text-white'}`}>{t.titulo}</p>
+                      <p className={`text-xs truncate ${t.concluida ? 'text-slate-500 line-through' : 'text-white'}`}>
+                        {t.titulo}
+                        {cancel && <span className="no-underline text-slate-600 text-[10px]"> · cancelado</span>}
+                        {t.resultado === 'nao_atendeu' && <span className="text-amber-400/80 text-[10px]"> · não atendeu</span>}
+                      </p>
                       <p className={`text-[10px] flex items-center gap-1.5 ${atrasada ? 'text-red-300' : 'text-slate-500'}`}>
                         {t.dia_offset != null && <span className="text-slate-600">{labelDia(t.dia_offset)}</span>}
                         {t.due_date && (

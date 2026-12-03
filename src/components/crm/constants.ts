@@ -1,6 +1,6 @@
 import {
   StickyNote, PhoneCall, MessageCircle, Mail, Users, FileText,
-  ArrowRightLeft, CheckSquare, Trophy, XCircle, Instagram, type LucideIcon,
+  ArrowRightLeft, CheckSquare, Trophy, XCircle, Instagram, MapPin, Reply, type LucideIcon,
 } from 'lucide-react'
 import type { CrmInteractionType, CrmCanal, CrmInteraction } from '../../lib/types'
 
@@ -27,8 +27,11 @@ export const ORIGENS = [
 
 export const MOTIVOS_PERDA = [
   'Preço', 'Sem orçamento', 'Escolheu concorrente', 'Sem retorno',
-  'Fora do perfil', 'Momento errado', 'Outro',
+  'Fora do perfil', 'Momento errado', 'Pediu para parar', 'Outro',
 ]
+
+/** Motivo de perda que bloqueia o lead para sempre (LGPD): nunca mais entra em lote. */
+export const MOTIVO_PEDIU_PARAR = 'Pediu para parar'
 
 // ── Tipos de interação ────────────────────────────────────────────────────────
 
@@ -43,6 +46,8 @@ export const INTERACTION_META: Record<CrmInteractionType, { label: string; Icon:
   tarefa:   { label: 'Tarefa',     Icon: CheckSquare,    tone: 'bg-teal-500/15 text-teal-300 ring-teal-500/25',         dot: 'bg-teal-500'    },
   ganho:    { label: 'Ganho',      Icon: Trophy,         tone: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25', dot: 'bg-emerald-500' },
   perdido:  { label: 'Perdido',    Icon: XCircle,        tone: 'bg-red-500/15 text-red-300 ring-red-500/25',            dot: 'bg-red-500'     },
+  visita:   { label: 'Visita',     Icon: MapPin,         tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/25',   dot: 'bg-orange-500'  },
+  resposta: { label: 'Resposta',   Icon: Reply,          tone: 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/25',         dot: 'bg-cyan-500'    },
 }
 
 /** Interações que o vendedor registra manualmente no painel do lead. */
@@ -56,17 +61,23 @@ export const CANAIS: { key: CrmCanal; label: string; Icon: LucideIcon; tone: str
   { key: 'instagram', label: 'Instagram', Icon: Instagram,     tone: 'bg-pink-500/15 text-pink-300 ring-pink-500/25',          dot: 'bg-pink-500',    hex: '#ec4899' },
   { key: 'email',     label: 'E-mail',    Icon: Mail,          tone: 'bg-sky-500/15 text-sky-300 ring-sky-500/25',             dot: 'bg-sky-500',     hex: '#0ea5e9' },
   { key: 'reuniao',   label: 'Reunião',   Icon: Users,         tone: 'bg-violet-500/15 text-violet-300 ring-violet-500/25',    dot: 'bg-violet-500',  hex: '#8b5cf6' },
+  { key: 'visita',    label: 'Visita',    Icon: MapPin,        tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/25',    dot: 'bg-orange-500',  hex: '#f97316' },
   { key: 'outro',     label: 'Tarefa',    Icon: CheckSquare,   tone: 'bg-slate-500/15 text-slate-300 ring-slate-500/25',       dot: 'bg-slate-500',   hex: '#64748b' },
 ]
 
 export function canalOf(key?: string | null) {
-  return CANAIS.find(c => c.key === key) ?? CANAIS[5]
+  return CANAIS.find(c => c.key === key) ?? CANAIS[CANAIS.length - 1]
+}
+
+/** Canais disponíveis: 'visita' só existe depois da migration 045. */
+export function canaisDisponiveis(comercialOk: boolean) {
+  return comercialOk ? CANAIS : CANAIS.filter(c => c.key !== 'visita')
 }
 
 /** A interação que um toque daquele canal gera no histórico do lead. */
 export const CANAL_INTERACAO: Record<CrmCanal, CrmInteraction['tipo']> = {
   ligacao: 'ligacao', whatsapp: 'whatsapp', email: 'email',
-  instagram: 'nota', reuniao: 'reuniao', outro: 'tarefa',
+  instagram: 'nota', reuniao: 'reuniao', visita: 'visita', outro: 'tarefa',
 }
 
 // ── Régua padrão: 6 toques em 10 dias (modelo do comercial) ───────────────────
@@ -87,9 +98,16 @@ export const DEFAULT_CADENCE_STEPS: { posicao: number; dia_offset: number; canal
   { posicao: 5, dia_offset: 8, canal: 'whatsapp',  titulo: 'WhatsApp — última tentativa', descricao: 'Mensagem de encerramento: porta aberta para depois.' },
 ]
 
-/** "Dia 1" é o dia de entrada do lead — offset 0. */
+/** "Dia 1" é o dia de entrada do lead — offset 0. Offset negativo = véspera
+    (preparação antes do disparo de um lote): "D-1". */
 export function labelDia(offset: number | null | undefined): string {
-  return `Dia ${(offset ?? 0) + 1}`
+  const o = offset ?? 0
+  return o < 0 ? `D${o}` : `Dia ${o + 1}`
+}
+
+/** Toque cancelado (lead saiu da cadência): fechado, mas não conta como feito. */
+export function cancelada(t: { concluida: boolean; resultado?: string | null }): boolean {
+  return t.concluida && t.resultado === 'cancelado'
 }
 
 /** Dias entre duas datas (positivo quando `para` é depois de `de`). */

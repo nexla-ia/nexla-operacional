@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Repeat, Plus, Trash2, Loader2, Star, GripVertical } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import type { CrmCadence, CrmCadenceStep, CrmCanal } from '../../lib/types'
-import { CANAIS, canalOf, DEFAULT_CADENCE_STEPS } from './constants'
+import type { CrmCadence, CrmCadenceStep, CrmCanal, CrmClasse } from '../../lib/types'
+import { canaisDisponiveis, canalOf, DEFAULT_CADENCE_STEPS } from './constants'
+import { CLASSES } from '../comercial/constants'
 import Modal from './Modal'
 
 const inputCls = `w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
@@ -16,6 +17,8 @@ interface Linha {
   canal:     CrmCanal
   titulo:    string
   descricao: string
+  /** Só para estas classes (vazio = todas). */
+  classes:   CrmClasse[]
 }
 
 interface Props {
@@ -23,10 +26,14 @@ interface Props {
   steps:     CrmCadenceStep[]
   onClose:   () => void
   onChanged: () => Promise<void> | void
+  /** Migration 045 aplicada: canal Visita, "só para classes" e véspera (D-1). */
+  comercialOk?: boolean
+  /** Abre já nesta régua (ex.: a régua do segmento). */
+  inicialId?:   string | null
 }
 
-export default function CadenciaModal({ cadences, steps, onClose, onChanged }: Props) {
-  const [selId, setSelId]       = useState<string | null>(cadences.find(c => c.padrao)?.id ?? cadences[0]?.id ?? null)
+export default function CadenciaModal({ cadences, steps, onClose, onChanged, comercialOk = false, inicialId }: Props) {
+  const [selId, setSelId]       = useState<string | null>(inicialId ?? cadences.find(c => c.padrao)?.id ?? cadences[0]?.id ?? null)
   const [nome, setNome]         = useState('')
   const [descricao, setDescricao] = useState('')
   const [padrao, setPadrao]     = useState(false)
@@ -45,12 +52,15 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
     setLinhas(
       steps.filter(s => s.cadence_id === selecionada.id)
         .sort((a, b) => a.dia_offset - b.dia_offset || a.posicao - b.posicao)
-        .map(s => ({ id: s.id, dia: s.dia_offset + 1, canal: s.canal, titulo: s.titulo, descricao: s.descricao ?? '' })),
+        .map(s => ({ id: s.id, dia: s.dia_offset + 1, canal: s.canal, titulo: s.titulo, descricao: s.descricao ?? '', classes: s.somente_classes ?? [] })),
     )
     setRemovidos([])
   }, [selId, cadences, steps])
 
   const totalDias = linhas.length ? Math.max(...linhas.map(l => l.dia)) : 0
+  // Dia 0 = véspera do disparo (D-1), só com a migration 045
+  const diaMinimo = comercialOk ? -5 : 1
+  const offsetDe = (dia: number) => (comercialOk ? dia - 1 : Math.max(0, dia - 1))
 
   function alterar(i: number, mudanca: Partial<Linha>) {
     setLinhas(cur => cur.map((l, idx) => (idx === i ? { ...l, ...mudanca } : l)))
@@ -64,7 +74,7 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
 
   function adicionar() {
     const ultimo = linhas.length ? Math.max(...linhas.map(l => l.dia)) : 0
-    setLinhas(cur => [...cur, { dia: ultimo + 2, canal: 'whatsapp', titulo: '', descricao: '' }])
+    setLinhas(cur => [...cur, { dia: ultimo + 2, canal: 'whatsapp', titulo: '', descricao: '', classes: [] }])
   }
 
   async function novaRegua() {
@@ -111,18 +121,23 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
     const novos  = ordenadas.filter(l => !l.id)
     const antigos = ordenadas.filter(l => l.id)
 
-    await Promise.all(antigos.map(l => supabase.from('crm_cadence_steps').update({
-      posicao: ordenadas.indexOf(l), dia_offset: Math.max(0, l.dia - 1),
-      canal: l.canal, titulo: l.titulo.trim(), descricao: l.descricao.trim() || null,
+    const extra = (l: Linha) => (comercialOk ? { somente_classes: l.classes.length ? l.classes : null } : {})
+
+    const resultados = await Promise.all(antigos.map(l => supabase.from('crm_cadence_steps').update({
+      posicao: ordenadas.indexOf(l), dia_offset: offsetDe(l.dia),
+      canal: l.canal, titulo: l.titulo.trim(), descricao: l.descricao.trim() || null, ...extra(l),
     }).eq('id', l.id!)))
+    const falha = resultados.find(r => r.error)?.error
 
     if (novos.length) {
-      await supabase.from('crm_cadence_steps').insert(novos.map(l => ({
+      const { error } = await supabase.from('crm_cadence_steps').insert(novos.map(l => ({
         cadence_id: selecionada.id, posicao: ordenadas.indexOf(l),
-        dia_offset: Math.max(0, l.dia - 1), canal: l.canal,
-        titulo: l.titulo.trim(), descricao: l.descricao.trim() || null,
+        dia_offset: offsetDe(l.dia), canal: l.canal,
+        titulo: l.titulo.trim(), descricao: l.descricao.trim() || null, ...extra(l),
       })))
+      if (error) setErro('Erro ao salvar: ' + error.message)
     }
+    if (falha) setErro('Erro ao salvar: ' + falha.message)
 
     await onChanged()
     setSalvando(false)
@@ -201,14 +216,17 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
                     <div key={l.id ?? `novo-${i}`} className="flex items-start gap-2 p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                       <GripVertical className="w-3.5 h-3.5 text-slate-700 mt-2 shrink-0" />
                       <div className="w-[70px] shrink-0">
-                        <input type="number" min={1} className={`${inputCls} px-2 text-center tabular-nums`} value={l.dia}
-                          onChange={e => alterar(i, { dia: Math.max(1, Number(e.target.value) || 1) })} />
-                        <p className="text-slate-600 text-[9px] text-center mt-1">dia</p>
+                        <input type="number" min={diaMinimo} className={`${inputCls} px-2 text-center tabular-nums`} value={l.dia}
+                          onChange={e => {
+                            const n = Number(e.target.value)
+                            alterar(i, { dia: Math.max(diaMinimo, Number.isFinite(n) ? n : 1) })
+                          }} />
+                        <p className="text-slate-600 text-[9px] text-center mt-1">{l.dia < 1 ? 'véspera' : 'dia'}</p>
                       </div>
                       <div className="w-[130px] shrink-0">
                         <select className={selectCls} value={l.canal}
                           onChange={e => alterar(i, { canal: e.target.value as CrmCanal })}>
-                          {CANAIS.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+                          {canaisDisponiveis(comercialOk).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
                         </select>
                         <p className={`text-[9px] mt-1 text-center ${canal.tone.split(' ')[1]}`}>canal</p>
                       </div>
@@ -217,6 +235,23 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
                           onChange={e => alterar(i, { titulo: e.target.value })} />
                         <input className={inputCls} value={l.descricao} placeholder="Orientação para o vendedor (opcional)"
                           onChange={e => alterar(i, { descricao: e.target.value })} />
+                        {comercialOk && (
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
+                            Só para classes:
+                            {CLASSES.map(c => {
+                              const on = l.classes.includes(c)
+                              return (
+                                <button key={c} type="button"
+                                  onClick={() => alterar(i, { classes: on ? l.classes.filter(x => x !== c) : [...l.classes, c].sort() as CrmClasse[] })}
+                                  className={`w-6 h-5 rounded-md text-[10px] font-semibold ring-1 transition-colors
+                                    ${on ? 'bg-indigo-500/20 text-indigo-200 ring-indigo-500/40' : 'bg-white/[0.02] text-slate-500 ring-white/[0.08] hover:text-slate-300'}`}>
+                                  {c}
+                                </button>
+                              )
+                            })}
+                            <span className="text-slate-600">{l.classes.length ? '' : '(todas)'}</span>
+                          </div>
+                        )}
                       </div>
                       <button onClick={() => remover(i)} title="Remover toque"
                         className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0">
@@ -229,8 +264,9 @@ export default function CadenciaModal({ cadences, steps, onClose, onChanged }: P
             </div>
 
             <p className="text-slate-500 text-[11px] leading-relaxed">
-              O <span className="text-slate-300">dia 1</span> é o dia em que o lead entra. Alterar a régua não mexe nas
-              tarefas que já foram criadas — vale para os próximos leads.
+              O <span className="text-slate-300">dia 1</span> é o dia em que o lead entra (num lote, o dia do disparo — D0).
+              {comercialOk && <> O <span className="text-slate-300">dia 0</span> é a véspera (D-1), para a preparação.</>}{' '}
+              Alterar a régua não mexe nas tarefas que já foram criadas — vale para os próximos leads.
             </p>
 
             <div className="flex gap-3 pt-1">

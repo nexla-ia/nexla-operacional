@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Plus, X, Search, Loader2, GripVertical, Edit2, Trash2, Target,
-  AlertTriangle, Clock, CalendarClock, Trophy, Flame, CheckSquare, Check,
+  AlertTriangle, Clock, CalendarClock, Trophy, Flame, CheckSquare,
   ChevronRight, LayoutGrid, BarChart3, ListTodo, Building2, GitMerge, Wallet, Repeat, Table2,
   FileSpreadsheet,
 } from 'lucide-react'
@@ -9,14 +9,20 @@ import { supabase } from '../../lib/supabase'
 import { maskBRL, parseBRL, numToMask, maskPhone } from '../../lib/utils'
 import type {
   CrmFunnel, CrmStage, CrmLead, CrmTask, CrmProfile, CrmInteractionType,
-  CrmCadence, CrmCadenceStep,
+  CrmCadence, CrmCadenceStep, CrmSegment, CrmTemplate,
 } from '../../lib/types'
 import {
   DEFAULT_STAGES, STAGE_COLORS, ORIGENS, MOTIVOS_PERDA, TEMPERATURAS,
   DEFAULT_CADENCE, DEFAULT_CADENCE_STEPS, CANAL_INTERACAO, canalOf, labelDia, addDias, diffDias,
-  tempOf, diasDesde, diasAte, fmtBRL, fmtBRLCompact, iniciais, hojeISO, fmtDataBR,
+  tempOf, diasDesde, diasAte, fmtBRL, fmtBRLCompact, iniciais, hojeISO, fmtDataBR, MOTIVO_PEDIU_PARAR,
   type Temperatura,
 } from './constants'
+import ReguaMini from './ReguaMini'
+import { TRATAMENTOS } from '../comercial/constants'
+import { buscarTodos, cancelarToquesPendentes } from '../comercial/dados'
+import { responder, agoraNao, pediuParar, type Mudancas } from '../comercial/resultados'
+import { renderizar, templateConfirmacao, variaveisDoLead } from '../comercial/templates'
+import RespondeuModal from '../comercial/RespondeuModal'
 import LeadPanel from './LeadPanel'
 import Desempenho from './Desempenho'
 import Agenda from './Agenda'
@@ -49,6 +55,8 @@ interface NovoLeadForm {
   proximo_contato:  string
   observacoes:      string
   cadence_id:       string
+  tratamento:       string
+  segmento_id:      string
 }
 
 interface StageForm {
@@ -62,7 +70,7 @@ interface StageForm {
 const EMPTY_LEAD: NovoLeadForm = {
   nome: '', empresa: '', telefone: '', email: '', origem: '', temperatura: 'morno',
   valor: '', valor_recorrente: '', stage_id: '', responsavel_id: '', proximo_contato: '',
-  observacoes: '', cadence_id: '',
+  observacoes: '', cadence_id: '', tratamento: '', segmento_id: '',
 }
 
 // ── Componente ────────────────────────────────────────────────────────────────
@@ -79,6 +87,11 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   const [cadences, setCadences]   = useState<CrmCadence[]>([])
   const [cadenceSteps, setCadenceSteps] = useState<CrmCadenceStep[]>([])
   const [cadenciaOk, setCadenciaOk]     = useState(true)
+  // Comercial (migrations 044–046): segmentos, mensagens e fluxos de resultado
+  const [comercialOk, setComercialOk]   = useState(false)
+  const [segmentos, setSegmentos]       = useState<CrmSegment[]>([])
+  const [templates, setTemplates]       = useState<CrmTemplate[]>([])
+  const [respondeuLead, setRespondeuLead] = useState<CrmLead | null>(null)
 
   const [activeFunnel, setActiveFunnel] = useState<string | null>(null)
   const [view, setView]           = useState<View>('board')
@@ -110,12 +123,16 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     const { data: auth } = await supabase.auth.getUser()
     const uid = auth.user?.id ?? null
 
+    // Leads e tarefas paginados: o Supabase devolve no máximo 1000 linhas por consulta
+    // e cada lote de prospecção cria centenas de toques.
     const [{ data: pf }, funRes, { data: st }, { data: ld }, { data: tk }] = await Promise.all([
       supabase.from('nexla_profiles').select('id, full_name, role'),
       supabase.from('crm_funnels').select('*').order('posicao'),
       supabase.from('crm_stages').select('*').order('posicao'),
-      supabase.from('crm_leads').select('*').order('created_at', { ascending: false }),
-      supabase.from('crm_tasks').select('*').order('due_date', { nullsFirst: false }),
+      buscarTodos<CrmLead>((de, ate) => supabase.from('crm_leads').select('*')
+        .order('created_at', { ascending: false }).order('id').range(de, ate)),
+      buscarTodos<CrmTask>((de, ate) => supabase.from('crm_tasks').select('*')
+        .order('due_date', { nullsFirst: false }).order('id').range(de, ate)),
     ])
 
     if (funRes.error) { setMigrationPending(true); setLoading(false); return }
@@ -172,12 +189,22 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
       setCadenceSteps(passos)
     }
 
+    // Comercial (044/046). Sem as migrations, o CRM segue como antes.
+    const [segRes, tplRes] = await Promise.all([
+      supabase.from('crm_segments').select('*').order('nome'),
+      supabase.from('crm_templates').select('*').order('posicao'),
+    ])
+    setComercialOk(!segRes.error)
+    setSegmentos((segRes.data ?? []) as CrmSegment[])
+    setTemplates((tplRes.data ?? []) as CrmTemplate[])
+
     setLoading(false)
   }
 
   async function reloadTasks() {
-    const { data } = await supabase.from('crm_tasks').select('*').order('due_date', { nullsFirst: false })
-    setTasks((data ?? []) as CrmTask[])
+    const { data } = await buscarTodos<CrmTask>((de, ate) => supabase.from('crm_tasks').select('*')
+      .order('due_date', { nullsFirst: false }).order('id').range(de, ate))
+    setTasks(data)
   }
 
   async function reloadCadencias() {
@@ -429,11 +456,19 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     setSaving(true)
     const { lead, stageId, motivo, comentario } = perdaModal
     const agora = new Date().toISOString()
+    // "Pediu para parar" bloqueia o lead para sempre (LGPD) e tira da cadência
+    const parar = comercialOk && motivo === MOTIVO_PEDIU_PARAR
     await patchLead(lead.id, {
       stage_id: stageId, status: 'perdido',
       motivo_perda: comentario.trim() ? `${motivo} — ${comentario.trim()}` : motivo,
       data_entrada_etapa: agora, data_fechamento: agora,
+      ...(parar ? { nao_contatar: true, retomar_em: null } : {}),
     })
+    if (parar) {
+      const erroCancel = await cancelarToquesPendentes([lead.id])
+      if (erroCancel) setErro('Lead marcado, mas os toques não foram cancelados: ' + erroCancel)
+      await reloadTasks()
+    }
     await logInteracao(lead.id, 'perdido', `Lead perdido — ${motivo}${comentario.trim() ? `: ${comentario.trim()}` : ''}`)
     setSaving(false)
     setPerdaModal(null)
@@ -460,6 +495,10 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
       proximo_contato:  novoLead.proximo_contato || null,
       observacoes:      novoLead.observacoes.trim() || null,
       data_entrada_etapa: new Date().toISOString(),
+      ...(comercialOk ? {
+        tratamento:  novoLead.tratamento || null,
+        segmento_id: novoLead.segmento_id || null,
+      } : {}),
     }).select().single()
     setSaving(false)
     if (error) { setErro('Erro ao criar lead: ' + error.message); return }
@@ -556,6 +595,44 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     }))
     await Promise.all(mudancas.map(m =>
       supabase.from('crm_tasks').update({ due_date: m.due_date }).eq('id', m.id)))
+  }
+
+  // ── Resultados do lead (Comercial) ──────────────────────────────────────────
+
+  /** Aplica no estado local o que um fluxo de resultado gravou no banco. */
+  function aplicarMudancas(leadId: string, m: Mudancas) {
+    if (m.erro) setErro('Erro ao salvar o resultado: ' + m.erro)
+    if (Object.keys(m.lead).length) setLeads(cur => cur.map(l => (l.id === leadId ? { ...l, ...m.lead } as CrmLead : l)))
+    setTasks(cur => [
+      ...cur.map(t => { const c = m.tasks.find(x => x.id === t.id); return c ? { ...t, ...c.changes } : t }),
+      ...m.novas,
+    ])
+  }
+
+  const ctxResultado = { stages, autor: me?.nome ?? null }
+
+  async function confirmarResposta(lead: CrmLead, form: Parameters<typeof responder>[2]) {
+    const seg = segmentos.find(sg => sg.id === lead.segmento_id) ?? null
+    const tpl = templateConfirmacao(templates, lead.segmento_id)
+    const m = await responder(lead, {
+      ...ctxResultado,
+      responsavel: { id: lead.responsavel_id ?? me?.id ?? null, nome: lead.responsavel_nome ?? me?.nome ?? null },
+    }, form, {
+      mensagemConfirmacao: (dia, hora) => tpl
+        ? renderizar(tpl.corpo, variaveisDoLead({ lead, segmento: seg, vendedor: me?.nome.split(' ')[0] ?? '', dia, hora }))
+        : '',
+    })
+    aplicarMudancas(lead.id, m)
+    setRespondeuLead(null)
+  }
+
+  async function marcarAgoraNao(lead: CrmLead) {
+    aplicarMudancas(lead.id, await agoraNao(lead, ctxResultado))
+  }
+
+  async function marcarPediuParar(lead: CrmLead) {
+    if (!confirm(`${lead.nome} pediu para parar?\n\nO lead vira perdido, sai da cadência e nunca mais entra em lote nem importação.`)) return
+    aplicarMudancas(lead.id, await pediuParar(lead, ctxResultado))
   }
 
   // ── Etapas ──────────────────────────────────────────────────────────────────
@@ -989,12 +1066,23 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
           cadences={cadences}
           passosDa={passosDa}
           onAplicarCadencia={aplicarCadencia}
+          comercialOk={comercialOk}
+          segmentos={segmentos}
+          onRespondeu={() => setRespondeuLead(panelLead)}
+          onAgoraNao={() => marcarAgoraNao(panelLead)}
+          onPediuParar={() => marcarPediuParar(panelLead)}
         />
+      )}
+
+      {/* ── Modal: lead respondeu ── */}
+      {respondeuLead && (
+        <RespondeuModal lead={respondeuLead} onClose={() => setRespondeuLead(null)}
+          onConfirm={form => confirmarResposta(respondeuLead, form)} />
       )}
 
       {/* ── Modal: réguas de follow-up ── */}
       {cadenciaModal && (
-        <CadenciaModal cadences={cadences} steps={cadenceSteps}
+        <CadenciaModal cadences={cadences} steps={cadenceSteps} comercialOk={comercialOk}
           onClose={() => setCadenciaModal(false)} onChanged={reloadCadencias} />
       )}
 
@@ -1009,6 +1097,8 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
           me={me}
           onClose={() => setImportarModal(false)}
           onImported={aoImportarLeads}
+          comercialOk={comercialOk}
+          segmentos={segmentos}
         />
       )}
 
@@ -1019,8 +1109,17 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Nome *</label>
-                <input className={inputCls} value={novoLead.nome} autoFocus
-                  onChange={e => setNovoLead({ ...novoLead, nome: e.target.value })} placeholder="Nome do contato" />
+                <div className="flex gap-2">
+                  {comercialOk && (
+                    <select className={`${selectCls} w-[86px] shrink-0 px-2`} value={novoLead.tratamento} title="Tratamento"
+                      onChange={e => setNovoLead({ ...novoLead, tratamento: e.target.value })}>
+                      <option value="">—</option>
+                      {TRATAMENTOS.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  )}
+                  <input className={inputCls} value={novoLead.nome} autoFocus
+                    onChange={e => setNovoLead({ ...novoLead, nome: e.target.value })} placeholder="Nome do contato" />
+                </div>
               </div>
               <div>
                 <label className={labelCls}>Empresa</label>
@@ -1037,6 +1136,16 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
                 <input className={inputCls} value={novoLead.email} type="email"
                   onChange={e => setNovoLead({ ...novoLead, email: e.target.value })} placeholder="email@empresa.com" />
               </div>
+              {comercialOk && segmentos.length > 0 && (
+                <div>
+                  <label className={labelCls}>Segmento</label>
+                  <select className={selectCls} value={novoLead.segmento_id}
+                    onChange={e => setNovoLead({ ...novoLead, segmento_id: e.target.value })}>
+                    <option value="">Sem segmento</option>
+                    {segmentos.map(sg => <option key={sg.id} value={sg.id}>{sg.nome}</option>)}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className={labelCls}>Origem</label>
                 <select className={selectCls} value={novoLead.origem}
@@ -1372,61 +1481,6 @@ function LeadCard({ lead, stage, parado, tarefas, toques, onToggleToque, arrasta
           <span className="ml-auto text-slate-500 truncate max-w-[90px]">{lead.responsavel_nome.split(' ')[0]}</span>
         )}
       </div>
-    </div>
-  )
-}
-
-// ── Régua do lead no card (o pipeline de toques, visual) ──────────────────────
-
-function ReguaMini({ toques, onToggle }: {
-  toques:   CrmTask[]
-  onToggle: (t: CrmTask, concluida: boolean) => void
-}) {
-  const feitos  = toques.filter(t => t.concluida).length
-  const proximo = toques.find(t => !t.concluida)
-  const dProx   = proximo ? diasAte(proximo.due_date) : null
-
-  const resumo = !proximo
-    ? { texto: 'régua concluída', cor: 'text-emerald-400/80' }
-    : dProx === null  ? { texto: `${canalOf(proximo.canal).label} sem data`, cor: 'text-slate-500' }
-    : dProx < 0       ? { texto: `${canalOf(proximo.canal).label} · ${Math.abs(dProx)}d atrasado`, cor: 'text-red-300' }
-    : dProx === 0     ? { texto: `${canalOf(proximo.canal).label} hoje`, cor: 'text-amber-300' }
-    : dProx === 1     ? { texto: `${canalOf(proximo.canal).label} amanhã`, cor: 'text-slate-400' }
-    :                   { texto: `${canalOf(proximo.canal).label} em ${dProx}d`, cor: 'text-slate-500' }
-
-  return (
-    <div className="flex items-center gap-2 mt-2.5">
-      <div className="flex items-center gap-1">
-        {toques.map(t => {
-          const canal    = canalOf(t.canal)
-          const d        = diasAte(t.due_date)
-          const atrasado = !t.concluida && d !== null && d < 0
-          const ehHoje   = !t.concluida && d === 0
-          const estado   = t.concluida ? 'feito' : atrasado ? 'atrasado' : ehHoje ? 'hoje' : 'pendente'
-
-          return (
-            <button key={t.id}
-              onMouseDown={e => e.stopPropagation()}
-              onClick={e => { e.stopPropagation(); onToggle(t, !t.concluida) }}
-              title={`${labelDia(t.dia_offset)} · ${canal.label} — ${t.titulo}`
-                + (t.due_date ? ` (${fmtDataBR(t.due_date)})` : '')
-                + (t.concluida ? ' · feito' : atrasado ? ` · ${Math.abs(d!)}d atrasado` : '')
-                + `
-Clique para marcar como ${t.concluida ? 'não feito' : 'feito'}`}
-              className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center transition-all hover:scale-125
-                ${estado === 'feito'    ? 'bg-emerald-500 border-emerald-400'
-                : estado === 'atrasado' ? 'bg-red-500/25 border-red-500'
-                : estado === 'hoje'     ? 'bg-amber-500/25 border-amber-400'
-                : 'bg-white/[0.02]'}`}
-              style={estado === 'pendente' ? { borderColor: `${canal.hex}66` } : undefined}>
-              {estado === 'feito'    && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3.5} />}
-              {estado === 'atrasado' && <span className="text-red-300 text-[8px] font-bold leading-none">!</span>}
-            </button>
-          )
-        })}
-      </div>
-      <span className="text-[10px] text-slate-500 tabular-nums shrink-0">{feitos}/{toques.length}</span>
-      <span className={`text-[10px] truncate ml-auto ${resumo.cor}`}>{resumo.texto}</span>
     </div>
   )
 }

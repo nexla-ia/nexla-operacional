@@ -3,6 +3,7 @@ import {
   LogOut, Menu, LayoutGrid, FolderKanban, ChevronDown,
   Users, UserCog, CalendarDays, Receipt, RefreshCw, ArrowDownCircle, MessageCircle,
   LayoutDashboard, AlertTriangle, Wallet, FileText, Activity, Heart, Lock, Clock, Target, Star, Radar,
+  CalendarCheck, Layers, Shapes, GitMerge,
   type LucideIcon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -26,6 +27,9 @@ import Acessos from '../components/Acessos'
 import Ponto from '../components/Ponto'
 import DashboardHome from '../components/DashboardHome'
 import CRM from '../components/crm/CRM'
+import Hoje from '../components/comercial/Hoje'
+import Lotes from '../components/comercial/Lotes'
+import Segmentos from '../components/comercial/Segmentos'
 import ErrosN8n from '../components/ErrosN8n'
 import SushiTime from '../components/SushiTime'
 import RadarEditais from '../components/RadarEditais'
@@ -54,9 +58,20 @@ type NavItem = NavLeaf | NavGroup
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
+// Módulo Comercial: a operação de prospecção em lote + o CRM (Pipeline)
+const COMERCIAL: NavGroup = {
+  type: 'group', id: 'grp-comercial', label: 'Comercial', icon: Target,
+  children: [
+    { type: 'leaf', id: 'com-hoje',      label: 'Hoje',      icon: CalendarCheck },
+    { type: 'leaf', id: 'com-lotes',     label: 'Lotes',     icon: Layers        },
+    { type: 'leaf', id: 'crm',           label: 'Pipeline',  icon: GitMerge      },
+    { type: 'leaf', id: 'com-segmentos', label: 'Segmentos', icon: Shapes        },
+  ],
+}
+
 const NAV: NavItem[] = [
   { type: 'leaf', id: 'dashboard',  label: 'Dashboard',   icon: LayoutDashboard },
-  { type: 'leaf', id: 'crm',        label: 'CRM',         icon: Target          },
+  COMERCIAL,
   { type: 'leaf', id: 'calendario', label: 'Calendários', icon: CalendarDays    },
   { type: 'leaf', id: 'ponto',      label: 'Ponto',       icon: Clock           },
   { type: 'leaf', id: 'nps',        label: 'NPS',         icon: Heart           },
@@ -90,7 +105,8 @@ const NAV: NavItem[] = [
 ]
 
 const SECTION_LABELS: Record<string, string> = {
-  dashboard: 'Dashboard', crm: 'CRM de Vendas', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
+  dashboard: 'Dashboard', crm: 'Comercial · Pipeline', 'com-hoje': 'Comercial · Hoje',
+  'com-lotes': 'Comercial · Lotes', 'com-segmentos': 'Comercial · Segmentos', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
   kanban: 'Kanban', 'erros-n8n': 'Erros N8N', nps: 'NPS', acessos: 'Acessos', ponto: 'Ponto',
   sushi_time: 'Sushi Time', radar_editais: 'Radar de Editais',
   clientes: 'Clientes', usuarios: 'Usuários',
@@ -142,7 +158,7 @@ export default function Dashboard() {
   const [hasRadar, setHasRadar]           = useState(false)
   const [activeSection, setActiveSection] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen]     = useState(false)
-  const [openGroups, setOpenGroups]       = useState<Set<string>>(new Set())
+  const [openGroups, setOpenGroups]       = useState<Set<string>>(new Set([COMERCIAL.id]))
   const [pendingKanbanTask, setPendingKanbanTask] = useState<{ title: string; subtitle?: string; project_id?: string } | null>(null)
   const [pendingProjectClient, setPendingProjectClient] = useState<Client | null>(null)
   const [unreadErrors, setUnreadErrors]   = useState(0)
@@ -216,7 +232,7 @@ export default function Dashboard() {
   }
 
   function toggleGroup(id: string) {
-    setOpenGroups(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setOpenGroups(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   }
 
   function selectLeaf(id: string) {
@@ -225,8 +241,8 @@ export default function Dashboard() {
     if (id === 'erros-n8n') setUnreadErrors(0)
   }
 
-  const OPERATOR_NAV: NavLeaf[] = [
-    { type: 'leaf', id: 'crm',        label: 'CRM',         icon: Target       },
+  const OPERATOR_NAV: NavItem[] = [
+    COMERCIAL,
     { type: 'leaf', id: 'calendario', label: 'Calendários', icon: CalendarDays },
     { type: 'leaf', id: 'ponto',      label: 'Ponto',       icon: Clock        },
     { type: 'leaf', id: 'kanban',     label: 'Kanban',      icon: LayoutGrid   },
@@ -236,12 +252,13 @@ export default function Dashboard() {
   const RADAR_LEAF: NavLeaf = { type: 'leaf', id: 'radar_editais', label: 'Radar de Editais', icon: Radar }
   // Telas extras liberadas por usuário (nexla_tela_acesso)
   const extraNav: NavLeaf[] = [...(hasSushi ? [SUSHI_LEAF] : []), ...(hasRadar ? [RADAR_LEAF] : [])]
-  const operatorNav: NavLeaf[] = [...OPERATOR_NAV, ...extraNav]
+  const operatorNav: NavItem[] = [...OPERATOR_NAV, ...extraNav]
+  const operatorIds = operatorNav.flatMap(i => (i.type === 'leaf' ? [i.id] : i.children.map(c => c.id)))
   const visibleNav: NavItem[] = role === 'operator' ? operatorNav : [...NAV, ...extraNav]
 
   // Operador só renderiza o que está no menu dele — sem isso, uma seção antiga
   // no estado (ou um atalho interno) abriria uma tela sem acesso.
-  const section = role === 'operator' && !operatorNav.some(i => i.id === activeSection)
+  const section = role === 'operator' && !operatorIds.includes(activeSection)
     ? 'crm'
     : activeSection
 
@@ -410,6 +427,9 @@ export default function Dashboard() {
           <div className="relative z-10 animate-fade-in-up h-full">
             {section === 'dashboard'    && <DashboardHome role={role ?? undefined} />}
             {section === 'crm'          && <CRM role={role} />}
+            {section === 'com-hoje'     && <Hoje role={role} />}
+            {section === 'com-lotes'    && <Lotes role={role} />}
+            {section === 'com-segmentos' && <Segmentos role={role} />}
             {section === 'kanban'       && <KanbanBoard pendingTask={pendingKanbanTask} onPendingTaskConsumed={() => setPendingKanbanTask(null)} role={role} />}
             {section === 'projetos'     && <Projects onProjectCreated={handleProjectCreated} pendingClient={pendingProjectClient} onPendingClientConsumed={() => setPendingProjectClient(null)} />}
             {section === 'propostas'    && <Propostas />}

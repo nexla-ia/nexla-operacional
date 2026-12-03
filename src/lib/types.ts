@@ -128,11 +128,28 @@ export interface CrmLead {
   data_fechamento: string | null
   client_id: string | null
   created_at: string
+  // Comercial (migration 044) — ausentes enquanto a migration não roda
+  segmento_id?:  string | null
+  tratamento?:   string | null
+  cidade?:       string | null
+  area_atuacao?: string | null
+  instagram?:    string | null
+  classe?:       CrmClasse | null
+  anuncia?:      boolean
+  fonte_lead?:   string | null
+  lote_id?:      string | null
+  respondeu_em?: string | null
+  nao_contatar?: boolean
+  retomar_em?:   string | null
+  plano_id?:     string | null
 }
+
+export type CrmClasse = 'A' | 'B' | 'C'
 
 export type CrmInteractionType =
   | 'nota' | 'ligacao' | 'whatsapp' | 'email' | 'reuniao'
   | 'proposta' | 'etapa' | 'tarefa' | 'ganho' | 'perdido'
+  | 'visita' | 'resposta'
 
 export interface CrmInteraction {
   id: string
@@ -143,7 +160,9 @@ export interface CrmInteraction {
   created_at: string
 }
 
-export type CrmCanal = 'ligacao' | 'whatsapp' | 'email' | 'instagram' | 'reuniao' | 'outro'
+export type CrmCanal = 'ligacao' | 'whatsapp' | 'email' | 'instagram' | 'reuniao' | 'visita' | 'outro'
+
+export type CrmResultado = 'feito' | 'sem_resposta' | 'nao_atendeu' | 'respondeu' | 'pulado' | 'cancelado'
 
 export interface CrmTask {
   id: string
@@ -160,6 +179,9 @@ export interface CrmTask {
   step_id: string | null
   dia_offset: number | null
   created_at: string
+  // Comercial (migration 045)
+  lote_id?:   string | null
+  resultado?: CrmResultado | null
 }
 
 /** Régua de follow-up: sequência de toques aplicada ao lead. */
@@ -179,10 +201,75 @@ export interface CrmCadenceStep {
   canal: CrmCanal
   titulo: string
   descricao: string | null
+  /** Só para estas classes (ex.: visita só para A). null/ausente = todas. */
+  somente_classes?: CrmClasse[] | null
 }
 
 export interface CrmProfile {
   id: string
   full_name: string | null
   role: 'admin' | 'operator'
+}
+
+// ── Comercial ─────────────────────────────────────────────────────────────────
+
+export interface CrmDor {
+  dor: string
+  como_aparece: string
+  o_que_a_ia_faz: string
+}
+
+export interface CrmObjecao {
+  objecao: string
+  resposta: string
+}
+
+export interface CrmSegment {
+  id: string
+  nome: string
+  descricao: string | null
+  cor: string
+  ativo: boolean
+  cadence_id: string | null
+  demo_url: string | null
+  dores: CrmDor[]
+  objecoes: CrmObjecao[]
+  perguntas_diagnostico: string[]
+  created_at: string
+}
+
+export interface CrmPlano {
+  id: string
+  segmento_id: string | null
+  nome: string
+  implantacao: number
+  mensalidade: number
+  inclui: string | null
+  prazo_dias: number | null
+  posicao: number
+}
+
+export type CrmLoteStatus = 'preparando' | 'em_cadencia' | 'encerrado'
+
+export interface CrmLote {
+  id: string
+  nome: string
+  segmento_id: string | null
+  cadence_id: string | null
+  cidade: string | null
+  data_disparo: string
+  responsavel_id: string | null
+  status: CrmLoteStatus
+  created_at: string
+}
+
+export interface CrmTemplate {
+  id: string
+  segmento_id: string | null
+  step_id: string | null
+  canal: CrmCanal
+  titulo: string
+  corpo: string
+  observacao: string | null
+  posicao: number
 }

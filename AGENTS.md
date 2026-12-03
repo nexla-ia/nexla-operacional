@@ -1,5 +1,58 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
+# Nexla Operacional — guia para agentes
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
+Sistema interno da Nexla (projetos, financeiro, CRM/Comercial, ponto, kanban). **Não é Next.js.**
+
+## Stack
+
+- React 18 + TypeScript, Vite 5, React Router 7
+- Tailwind 3 — tema escuro (fundos `slate-900`/`#060709`, destaque `indigo`), ícones `lucide-react`
+- Supabase JS chamado direto nos componentes (`src/lib/supabase.ts`). Sem react-query, sem estado global.
+- Textos da interface em **português do Brasil**.
+
+## Banco (Supabase compartilhado com outros sistemas)
+
+O banco é **compartilhado** com outros projetos (mesmo `auth.users`). Por isso:
+
+- Funções da Nexla têm prefixo `nexla_`: use `public.nexla_set_user_id()`, `public.nexla_set_updated_at()`,
+  `public.nexla_is_member()` e `public.nexla_is_admin()`. **Não** use `set_user_id()`/`set_updated_at()`
+  nem RLS `auth.uid() is not null` (deixaria contas de outros sistemas lerem os dados).
+- Nunca use a service role key no front nem no n8n. Integrações usam funções `security definer`
+  autenticadas por token (ver `migrations/041_radar_editais.sql`).
+- Telas restritas a usuários específicos: `nexla_tela_acesso` + `nexla_tem_tela('<tela>')`.
+
+### Migrations
+
+- Arquivos numerados em `migrations/NNN_nome.sql`, aplicados **à mão** no SQL Editor do Supabase, em ordem.
+- Sempre idempotentes: `create table if not exists`, `add column if not exists`,
+  `drop trigger/policy if exists` antes de criar, seeds com `where not exists`.
+- Padrão de tabela: `id uuid default uuid_generate_v4()`, `user_id` + trigger `nexla_set_user_id()`,
+  `updated_at` + trigger `nexla_set_updated_at()`, RLS ligada com policy `nexla_is_member()`
+  (ou leitura para membro e escrita só para `nexla_is_admin()` quando for configuração).
+- Para trocar uma `check` existente, remova pelo conteúdo (`pg_get_constraintdef`), não pelo nome — ver 045.
+- Nunca edite uma migration já aplicada; crie a próxima.
+
+## Front
+
+- Telas em `src/components/<modulo>/` (ex.: `crm/`, `comercial/`). Tipos em `src/lib/types.ts`.
+- Menu lateral em `src/pages/Dashboard.tsx`: `NAV` (admin), `OPERATOR_NAV` (operador), `SECTION_LABELS`
+  e o bloco `section === '...' && <Tela />`. Papéis: `admin` e `operator`.
+- Toda tela precisa continuar funcionando se a migration nova ainda não rodou: teste a tabela
+  na carga e mostre "Configuração pendente" ou esconda o recurso (ver `cadenciaOk`/`comercialOk`
+  em `crm/CRM.tsx` e `MigrationPendente` em `comercial/ui.tsx`).
+- O Supabase devolve no máximo 1000 linhas por consulta: para listas que crescem (leads, tarefas)
+  use `buscarTodos` de `comercial/dados.ts`.
+
+## Módulo Comercial
+
+Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
+
+- `crm/` — Pipeline (funil, tabela de toques, agenda, alertas, desempenho), painel do lead, importação, réguas.
+- `comercial/` — Hoje (execução em sequência), Lotes, Segmentos; `resultados.ts` tem os fluxos
+  Respondeu / Agora não / Pediu para parar; `templates.ts` troca as `{{variáveis}}` das mensagens.
+
+## Antes de entregar
+
+```bash
+npm run build   # tsc -b && vite build
+npm run lint    # sem erros
+```

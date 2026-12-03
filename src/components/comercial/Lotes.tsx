@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Layers, Plus, ChevronRight, RefreshCw } from 'lucide-react'
+import { supabase } from '../../lib/supabase'
+import type {
+  CrmLead, CrmTask, CrmLote, CrmSegment, CrmCadence, CrmCadenceStep, CrmProfile, CrmStage,
+} from '../../lib/types'
+import { fmtDataBR } from '../crm/constants'
+import {
+  buscarTodos, carregarEu, comercialDisponivel, encerrarLotesConcluidos, statusLote, STATUS_LOTE, diaSemana, type Eu,
+} from './dados'
+import { metricasLote } from './metricas'
+import NovoLoteModal from './NovoLoteModal'
+import LoteDetalhe from './LoteDetalhe'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, filtroCls } from './ui'
+
+/** Comercial › Lotes: criar e acompanhar os lotes de prospecção. */
+export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
+  const isAdmin = role === 'admin'
+  const [loading, setLoading]     = useState(true)
+  const [pendente, setPendente]   = useState(false)
+  const [erro, setErro]           = useState('')
+  const [me, setMe]               = useState<Eu | null>(null)
+  const [profiles, setProfiles]   = useState<CrmProfile[]>([])
+  const [lotes, setLotes]         = useState<CrmLote[]>([])
+  const [segmentos, setSegmentos] = useState<CrmSegment[]>([])
+  const [cadences, setCadences]   = useState<CrmCadence[]>([])
+  const [passos, setPassos]       = useState<CrmCadenceStep[]>([])
+  const [stages, setStages]       = useState<CrmStage[]>([])
+  const [leads, setLeads]         = useState<CrmLead[]>([])
+  const [tarefas, setTarefas]     = useState<CrmTask[]>([])
+  const [novo, setNovo]           = useState(false)
+  const [abertoId, setAbertoId]   = useState<string | null>(null)
+  const [filtroResp, setFiltroResp] = useState('todos')
+
+  async function carregar() {
+    setLoading(true)
+    const ok = await comercialDisponivel()
+    if (!ok.segmentos || !ok.lotes) { setPendente(true); setLoading(false); return }
+    setPendente(false)
+
+    const [{ me: eu, profiles: pf }, lt, sg, cd, st, stg, ld, tk] = await Promise.all([
+      carregarEu(),
+      supabase.from('crm_lotes').select('*').order('data_disparo', { ascending: false }),
+      supabase.from('crm_segments').select('*').order('nome'),
+      supabase.from('crm_cadences').select('*').order('created_at'),
+      supabase.from('crm_cadence_steps').select('*').order('posicao'),
+      supabase.from('crm_stages').select('*').order('posicao'),
+      buscarTodos<CrmLead>((de, ate) => supabase.from('crm_leads').select('*')
+        .not('lote_id', 'is', null).order('id').range(de, ate)),
+      buscarTodos<CrmTask>((de, ate) => supabase.from('crm_tasks').select('*')
+        .not('lote_id', 'is', null).order('id').range(de, ate)),
+    ])
+    if (lt.error) setErro('Erro ao carregar lotes: ' + lt.error.message)
+    setMe(eu)
+    setProfiles(pf)
+    if (!isAdmin && eu) setFiltroResp(eu.id)
+
+    let ls = (lt.data ?? []) as CrmLote[]
+    // Lote sem toque pendente depois do disparo → encerrado
+    const encerrados = await encerrarLotesConcluidos(ls, tk.data)
+    if (encerrados.length) ls = ls.map(l => (encerrados.includes(l.id) ? { ...l, status: 'encerrado' } : l))
+
+    setLotes(ls)
+    setSegmentos((sg.data ?? []) as CrmSegment[])
+    setCadences((cd.data ?? []) as CrmCadence[])
+    setPassos((st.data ?? []) as CrmCadenceStep[])
+    setStages((stg.data ?? []) as CrmStage[])
+    setLeads(ld.data)
+    setTarefas(tk.data)
+    setLoading(false)
+  }
+
+  useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const segById = useMemo(() => new Map(segmentos.map(s => [s.id, s])), [segmentos])
+  const visiveis = lotes.filter(l => filtroResp === 'todos' || l.responsavel_id === filtroResp)
+
+  if (loading) return <Carregando />
+  if (pendente) {
+    return <MigrationPendente arquivos={['044_comercial_segmentos.sql', '045_comercial_lotes.sql', '046_comercial_templates.sql', '048_comercial_seed_advocacia.sql']} onRetry={carregar} />
+  }
+
+  const aberto = lotes.find(l => l.id === abertoId)
+  if (aberto) {
+    return (
+      <LoteDetalhe
+        lote={aberto}
+        segmento={aberto.segmento_id ? segById.get(aberto.segmento_id) ?? null : null}
+        passos={passos.filter(p => p.cadence_id === aberto.cadence_id)}
+        leads={leads.filter(l => l.lote_id === aberto.id)}
+        tarefas={tarefas.filter(t => t.lote_id === aberto.id)}
+        stages={stages}
+        onVoltar={() => setAbertoId(null)}
+      />
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4 max-w-5xl mx-auto">
+      <ErroBanner erro={erro} onClose={() => setErro('')} />
+
+      <Cabecalho Icon={Layers} titulo="Lotes de prospecção"
+        subtitulo="Leads que começam juntos numa terça e recebem cada toque no mesmo dia">
+        {isAdmin && (
+          <select value={filtroResp} onChange={e => setFiltroResp(e.target.value)} className={filtroCls}>
+            <option value="todos">Todos os responsáveis</option>
+            {profiles.map(p => <option key={p.id} value={p.id}>{p.full_name || 'Sem nome'}</option>)}
+          </select>
+        )}
+        <button onClick={carregar} title="Atualizar"
+          className="p-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-slate-400 hover:text-white transition-colors">
+          <RefreshCw className="w-3.5 h-3.5" />
+        </button>
+        <button onClick={() => setNovo(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors shadow-lg shadow-indigo-500/20">
+          <Plus className="w-4 h-4" /> Novo lote
+        </button>
+      </Cabecalho>
+
+      {visiveis.length === 0 ? (
+        <Vazio Icon={Layers} titulo="Nenhum lote ainda"
+          texto="Crie o primeiro lote: escolha o segmento, a cidade e a terça do disparo, e importe a planilha de leads." />
+      ) : (
+        <div className="space-y-2">
+          {visiveis.map(l => {
+            const st = STATUS_LOTE[statusLote(l)]
+            const seg = l.segmento_id ? segById.get(l.segmento_id) : null
+            const m = metricasLote(leads.filter(x => x.lote_id === l.id), tarefas.filter(t => t.lote_id === l.id), stages)
+            const funil: [string, number][] = [['abordados', m.abordados], ['responderam', m.responderam], ['reunião', m.reunioes], ['ganho', m.ganhos]]
+            return (
+              <button key={l.id} onClick={() => setAbertoId(l.id)}
+                className="w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-slate-900/60 border border-white/[0.07] hover:border-white/20 transition-colors text-left">
+                <span className="w-2.5 h-10 rounded-full shrink-0" style={{ background: seg?.cor ?? '#64748b' }} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-semibold truncate flex items-center gap-2">
+                    {l.nome}
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full ring-1 font-semibold ${st.chip}`}>{st.label}</span>
+                  </p>
+                  <p className="text-slate-400 text-[11px] truncate">
+                    {seg?.nome ?? 'Sem segmento'}{l.cidade ? ` · ${l.cidade}` : ''} · disparo {diaSemana(l.data_disparo)} {fmtDataBR(l.data_disparo)}
+                    {' '}· {m.leads} leads · {m.toquesFeitos}/{m.toquesPrevistos} toques
+                  </p>
+                </div>
+                <div className="hidden sm:flex items-end gap-3 shrink-0">
+                  {funil.map(([rotulo, v], i) => (
+                    <div key={rotulo} className="text-center">
+                      <p className={`text-sm font-bold tabular-nums ${i === 3 && v > 0 ? 'text-emerald-300' : 'text-white'}`}>{v}</p>
+                      <p className="text-slate-500 text-[9px]">{rotulo}</p>
+                    </div>
+                  ))}
+                  <div className="text-center pl-1">
+                    <p className="text-cyan-300 text-sm font-bold tabular-nums">{m.taxaResposta}%</p>
+                    <p className="text-slate-500 text-[9px]">resposta</p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-600 shrink-0" />
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {novo && (
+        <NovoLoteModal
+          segmentos={segmentos}
+          cadences={cadences}
+          passos={passos}
+          profiles={profiles}
+          lotes={lotes}
+          me={me}
+          onClose={() => setNovo(false)}
+          onCreated={async lote => { setNovo(false); await carregar(); setAbertoId(lote.id) }}
+        />
+      )}
+    </div>
+  )
+}

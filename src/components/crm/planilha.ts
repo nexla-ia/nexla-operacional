@@ -3,6 +3,11 @@
 
 export type CampoPlanilha = 'ignorar' | 'nome' | 'empresa' | 'telefone' | 'email' | 'origem'
   | 'responsavel' | 'valor' | 'tags' | 'instagram' | 'observacoes'
+  // Comercial (migration 044)
+  | 'tratamento' | 'cidade' | 'area_atuacao' | 'classe' | 'anuncia' | 'fonte_lead'
+
+/** Campos que só existem depois da migration 044 (sem ela, o Instagram vai para as observações). */
+export const CAMPOS_COMERCIAIS: CampoPlanilha[] = ['tratamento', 'cidade', 'area_atuacao', 'classe', 'anuncia', 'fonte_lead']
 
 export const CAMPOS_PLANILHA: { key: CampoPlanilha; label: string }[] = [
   { key: 'ignorar',     label: '— ignorar coluna —' },
@@ -16,6 +21,12 @@ export const CAMPOS_PLANILHA: { key: CampoPlanilha; label: string }[] = [
   { key: 'tags',        label: 'Tags / segmento' },
   { key: 'instagram',   label: 'Instagram' },
   { key: 'observacoes', label: 'Observações' },
+  { key: 'tratamento',   label: 'Tratamento (Dr., Dra.)' },
+  { key: 'cidade',       label: 'Cidade' },
+  { key: 'area_atuacao', label: 'Área de atuação' },
+  { key: 'classe',       label: 'Classe (A/B/C)' },
+  { key: 'anuncia',      label: 'Anuncia (sim/não)' },
+  { key: 'fonte_lead',   label: 'Fonte do lead' },
 ]
 
 /** Sinônimos de cabeçalho — é o que faz o mapeamento sair pronto na maioria das planilhas. */
@@ -24,12 +35,18 @@ const SINONIMOS: Record<Exclude<CampoPlanilha, 'ignorar'>, string[]> = {
   empresa:     ['empresa', 'clinica', 'estabelecimento', 'negocio', 'razao social', 'consultorio', 'local'],
   telefone:    ['telefone', 'whatsapp', 'whats', 'celular', 'fone', 'numero', 'tel'],
   email:       ['email', 'e mail', 'mail'],
+  fonte_lead:  ['fonte do lead', 'fonte lead', 'fonte da lista', 'lista', 'base'],
   origem:      ['origem', 'fonte', 'canal', 'como chegou', 'captacao'],
   responsavel: ['responsavel', 'sdr', 'vendedor', 'consultor', 'owner'],
   valor:       ['valor', 'ticket', 'preco', 'proposta', 'orcamento', 'mensalidade'],
-  tags:        ['tags', 'etiquetas', 'segmento', 'nicho', 'especialidade', 'categoria'],
+  area_atuacao: ['area de atuacao', 'area', 'atuacao', 'especialidade', 'especialidades'],
+  tags:        ['tags', 'etiquetas', 'segmento', 'nicho', 'categoria'],
   instagram:   ['instagram', 'insta', 'perfil', 'arroba', 'ig'],
   observacoes: ['observacoes', 'obs', 'notas', 'anotacoes', 'descricao', 'comentarios', 'proxima acao'],
+  tratamento:  ['tratamento', 'titulo', 'pronome'],
+  cidade:      ['cidade', 'municipio'],
+  classe:      ['classe', 'curva', 'prioridade', 'tier'],
+  anuncia:     ['anuncia', 'anuncio', 'anuncios', 'faz anuncio', 'trafego pago', 'ads'],
 }
 
 export function normalizarTexto(s: string): string {
@@ -126,4 +143,16 @@ export function valorParaNumero(v: string): number {
 export function chaveTelefone(v?: string | null): string {
   const d = (v || '').replace(/\D/g, '')
   return d.length > 8 ? d.slice(-8) : d
+}
+
+/** "A", "classe a", "a - prioridade" → 'A'. Outra coisa → null. */
+export function lerClasse(v: string): 'A' | 'B' | 'C' | null {
+  const n = normalizarTexto(v).replace(/^classe /, '')
+  const c = n.charAt(0).toUpperCase()
+  return (c === 'A' || c === 'B' || c === 'C') && (n.length === 1 || !/[a-z]/.test(n.charAt(1))) ? c : null
+}
+
+/** "sim", "s", "x", "1", "true", "yes" → true. */
+export function lerSimNao(v: string): boolean {
+  return ['sim', 's', 'x', '1', 'true', 'yes', 'y', 'anuncia'].includes(normalizarTexto(v))
 }

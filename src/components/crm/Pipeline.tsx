@@ -6,7 +6,7 @@ import {
 import type { CrmLead, CrmStage, CrmTask, CrmProfile, CrmCadence, CrmCadenceStep } from '../../lib/types'
 import {
   canalOf, labelDia, diasDesde, diasAte, fmtDataBR, fmtBRLCompact, iniciais, tempOf,
-  addDias, hojeISO, ORIGENS,
+  addDias, hojeISO, ORIGENS, cancelada,
 } from './constants'
 
 const inputCls = `px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
@@ -122,7 +122,8 @@ export default function Pipeline({
       ...passos.map(p => {
         const t = toquePorLead[l.id]?.[p.id]
         if (!t) return '—'
-        return t.concluida ? 'Feito' : `Previsto ${fmtDataBR(t.due_date)}`
+        if (cancelada(t)) return 'Cancelado'
+        return t.concluida ? (t.resultado === 'nao_atendeu' ? 'Nao atendeu' : 'Feito') : `Previsto ${fmtDataBR(t.due_date)}`
       }),
       l.proximo_contato ? fmtDataBR(l.proximo_contato) : '',
       (l.observacoes ?? '').replace(/\n/g, ' '),
@@ -470,6 +471,14 @@ export default function Pipeline({
 // ── Caixinha do toque ─────────────────────────────────────────────────────────
 
 function Caixinha({ task, onToggle }: { task: CrmTask; onToggle: (t: CrmTask, concluida: boolean) => void }) {
+  if (cancelada(task)) {
+    return (
+      <span title={`${canalOf(task.canal).label} — ${task.titulo} · cancelado (saiu da cadência)`}
+        className="w-5 h-5 rounded-md border border-white/10 bg-white/[0.02] inline-flex items-center justify-center text-slate-600 text-[11px] font-bold">
+        –
+      </span>
+    )
+  }
   const d        = diasAte(task.due_date)
   const atrasado = !task.concluida && d !== null && d < 0
   const ehHoje   = !task.concluida && d === 0

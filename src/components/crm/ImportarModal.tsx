@@ -1,15 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
 import {
   FileSpreadsheet, Upload, ClipboardPaste, Download, Loader2, Check,
-  AlertTriangle, ArrowRight, X,
+  AlertTriangle, ArrowRight, X, Ban,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import type { CrmLead, CrmStage, CrmProfile, CrmCadence } from '../../lib/types'
+import type { CrmLead, CrmStage, CrmProfile, CrmCadence, CrmSegment, CrmClasse } from '../../lib/types'
 import { ORIGENS, TEMPERATURAS, hojeISO } from './constants'
 import {
-  CAMPOS_PLANILHA, adivinharCampo, chaveTelefone, lerTabela, normalizarTexto, valorParaNumero,
-  type CampoPlanilha,
+  CAMPOS_PLANILHA, CAMPOS_COMERCIAIS, adivinharCampo, chaveTelefone, lerTabela, normalizarTexto, valorParaNumero,
+  lerClasse, lerSimNao, type CampoPlanilha,
 } from './planilha'
+import { separarTratamento, normalizarTratamento } from '../comercial/templates'
+import ClassificarSemClasse from '../comercial/ClassificarSemClasse'
 import Modal from './Modal'
 
 const inputCls = `w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
@@ -27,7 +29,16 @@ interface LinhaImport {
   valor:       number
   tags:        string[]
   observacoes: string
+  instagram:   string
+  tratamento:  string
+  cidade:      string
+  area:        string
+  classe:      CrmClasse | null
+  anuncia:     boolean
+  fonteLead:   string
   duplicado:   boolean
+  /** Já está na base com "não contatar" (pediu para parar): nunca importa. */
+  bloqueado:   boolean
 }
 
 interface Props {
@@ -39,9 +50,17 @@ interface Props {
   me:        { id: string; nome: string } | null
   onClose:   () => void
   onImported: (novos: CrmLead[], cadenceId: string) => Promise<void>
+  /** Migration 044 aplicada: campos de qualificação e segmento. */
+  comercialOk?: boolean
+  segmentos?:   CrmSegment[]
+  /** Importando para dentro de um lote: o lote cuida da etapa e da régua. */
+  modoLote?:    { segmentoId: string | null }
 }
 
-export default function ImportarModal({ funilId, stages, profiles, cadences, leads, me, onClose, onImported }: Props) {
+export default function ImportarModal({
+  funilId, stages, profiles, cadences, leads, me, onClose, onImported,
+  comercialOk = false, segmentos = [], modoLote,
+}: Props) {
   const [etapa, setEtapa]     = useState<'fonte' | 'mapa' | 'fim'>('fonte')
   const [texto, setTexto]     = useState('')
   const [tabela, setTabela]   = useState<string[][]>([])
@@ -57,6 +76,9 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
   const [temperatura, setTemperatura]   = useState<'frio' | 'morno' | 'quente'>('morno')
   const [cadenceId, setCadenceId] = useState(cadences.find(c => c.padrao)?.id ?? '')
   const [pularDuplicados, setPularDuplicados] = useState(true)
+  const [segmentoId, setSegmentoId] = useState(modoLote?.segmentoId ?? '')
+  // Classe escolhida na hora para quem veio sem (índice da linha → classe)
+  const [classeManual, setClasseManual] = useState<Record<number, CrmClasse>>({})
 
   const [importando, setImportando] = useState(false)
   const [resultado, setResultado]   = useState<{ criados: number; pulados: number; invalidos: number } | null>(null)
@@ -68,7 +90,7 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
     const linhas = lerTabela(conteudo)
     if (linhas.length === 0) { setErro('Não encontrei nenhuma linha com conteúdo.'); return }
 
-    const usados = new Set<CampoPlanilha>()
+    const usados = new Set<CampoPlanilha>(comercialOk ? [] : CAMPOS_COMERCIAIS)
     const palpite = linhas[0].map(h => {
       const c = adivinharCampo(h, usados)
       if (c !== 'ignorar') usados.add(c)
@@ -79,6 +101,7 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
     setTabela(linhas)
     setMapa(palpite)
     setTemCabecalho(palpite.some(c => c !== 'ignorar'))
+    setClasseManual({})
     setErro('')
     setEtapa('mapa')
   }
@@ -96,8 +119,13 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
 
   function baixarModelo() {
     const csv = [
-      'Nome;Empresa;Telefone;E-mail;Origem;Responsavel;Valor;Segmento;Instagram;Observacoes',
-      'Ana Souza;Estúdio Fisio Ana;69999990000;ana@exemplo.com;Prospecção ativa;Davi;1500;Fisioterapia;@fisioana;Indicada pela Dra. Marina',
+      ...(comercialOk ? [
+        'Tratamento;Nome;Empresa;Telefone;Cidade;Area de atuacao;Classe;Anuncia;Instagram;Fonte do lead;Observacoes',
+        'Dra.;Ana Souza;Souza Advocacia;69999990000;Vilhena;Previdenciário;A;sim;@souzaadv;Google Maps;Indicada pela Dra. Marina',
+      ] : [
+        'Nome;Empresa;Telefone;E-mail;Origem;Responsavel;Valor;Segmento;Instagram;Observacoes',
+        'Ana Souza;Estúdio Fisio Ana;69999990000;ana@exemplo.com;Prospecção ativa;Davi;1500;Fisioterapia;@fisioana;Indicada pela Dra. Marina',
+      ]),
     ].join('\n')
     const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }))
     const a = document.createElement('a')
@@ -112,12 +140,16 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
   const chavesExistentes = useMemo(() => {
     const tels = new Set<string>()
     const nomes = new Set<string>()
+    const telsBloq = new Set<string>()
+    const nomesBloq = new Set<string>()
     for (const l of leads) {
       const t = chaveTelefone(l.telefone)
+      const n = normalizarTexto(`${l.nome} ${l.empresa ?? ''}`)
       if (t) tels.add(t)
-      nomes.add(normalizarTexto(`${l.nome} ${l.empresa ?? ''}`))
+      nomes.add(n)
+      if (l.nao_contatar) { if (t) telsBloq.add(t); nomesBloq.add(n) }
     }
-    return { tels, nomes }
+    return { tels, nomes, telsBloq, nomesBloq }
   }, [leads])
 
   const linhas = useMemo<LinhaImport[]>(() => {
@@ -130,8 +162,14 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
     const vistosTel = new Set<string>()
     const vistosNome = new Set<string>()
 
-    return corpo.map(l => {
-      const nome    = pegar(l, 'nome')
+    return corpo.map((l, idx) => {
+      let nome      = pegar(l, 'nome')
+      let tratamento = pegar(l, 'tratamento') ? normalizarTratamento(pegar(l, 'tratamento')) : ''
+      if (comercialOk) {
+        // "Dra. Ana Souza" na coluna do nome vira tratamento + nome
+        const sep = separarTratamento(nome)
+        if (sep.tratamento && sep.nome) { nome = sep.nome; tratamento ||= sep.tratamento }
+      }
       const empresa = pegar(l, 'empresa')
       const tel     = pegar(l, 'telefone')
       const insta   = pegar(l, 'instagram')
@@ -142,6 +180,7 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
       const chaveN = normalizarTexto(`${nome} ${empresa}`)
       const dupBase = (!!chaveT && chavesExistentes.tels.has(chaveT)) || (!!nome && chavesExistentes.nomes.has(chaveN))
       const dupArquivo = (!!chaveT && vistosTel.has(chaveT)) || (!!nome && vistosNome.has(chaveN))
+      const bloqueado = (!!chaveT && chavesExistentes.telsBloq.has(chaveT)) || (!!nome && chavesExistentes.nomesBloq.has(chaveN))
       if (chaveT) vistosTel.add(chaveT)
       if (nome) vistosNome.add(chaveN)
 
@@ -154,17 +193,31 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
         responsavel: pegar(l, 'responsavel'),
         valor:       valorParaNumero(pegar(l, 'valor')),
         tags:        tags ? tags.split(/[;,/|]/).map(t => t.trim()).filter(Boolean) : [],
-        observacoes: [obs, insta ? `Instagram: ${insta}` : ''].filter(Boolean).join('\n'),
+        // Sem a migration 044 não há coluna de Instagram: vai para as observações
+        observacoes: comercialOk ? obs : [obs, insta ? `Instagram: ${insta}` : ''].filter(Boolean).join('\n'),
+        instagram:   insta,
+        tratamento,
+        cidade:      pegar(l, 'cidade'),
+        area:        pegar(l, 'area_atuacao'),
+        classe:      classeManual[idx] ?? lerClasse(pegar(l, 'classe')),
+        anuncia:     lerSimNao(pegar(l, 'anuncia')),
+        fonteLead:   pegar(l, 'fonte_lead'),
         duplicado:   dupBase || dupArquivo,
+        bloqueado,
       }
     })
-  }, [tabela, temCabecalho, mapa, chavesExistentes])
+  }, [tabela, temCabecalho, mapa, chavesExistentes, comercialOk, classeManual])
 
   const validas     = linhas.filter(l => l.nome.length >= 2)
   const invalidas   = linhas.length - validas.length
-  const duplicadas  = validas.filter(l => l.duplicado).length
-  const aImportar   = pularDuplicados ? validas.filter(l => !l.duplicado) : validas
+  const bloqueadas  = validas.filter(l => l.bloqueado).length
+  const liberadas   = validas.filter(l => !l.bloqueado)
+  const duplicadas  = liberadas.filter(l => l.duplicado).length
+  const aImportar   = pularDuplicados ? liberadas.filter(l => !l.duplicado) : liberadas
   const semColunaNome = !mapa.includes('nome')
+  const semClasse   = comercialOk
+    ? linhas.map((l, idx) => ({ l, idx })).filter(({ l }) => aImportar.includes(l) && !l.classe)
+    : []
 
   // ── Importação ──────────────────────────────────────────────────────────────
 
@@ -194,6 +247,16 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
         responsavel_nome:   resp?.full_name ?? (resp ? null : l.responsavel || null),
         observacoes:        l.observacoes || null,
         data_entrada_etapa: agora,
+        ...(comercialOk ? {
+          segmento_id:  segmentoId || null,
+          tratamento:   l.tratamento || null,
+          cidade:       l.cidade || null,
+          area_atuacao: l.area || null,
+          instagram:    l.instagram || null,
+          classe:       l.classe,
+          anuncia:      l.anuncia,
+          fonte_lead:   l.fonteLead || null,
+        } : {}),
       }
     })
 
@@ -218,8 +281,8 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
       })))
     }
 
-    await onImported(criados, cadenceId)
-    setResultado({ criados: criados.length, pulados: pularDuplicados ? duplicadas : 0, invalidos: invalidas })
+    await onImported(criados, modoLote ? '' : cadenceId)
+    setResultado({ criados: criados.length, pulados: (pularDuplicados ? duplicadas : 0) + bloqueadas, invalidos: invalidas })
     setImportando(false)
     setEtapa('fim')
   }
@@ -346,12 +409,23 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
 
           {/* Como entram no CRM */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div>
-              <label className={rotuloCls}>Etapa de entrada</label>
-              <select className={selectCls} value={stageId} onChange={e => setStageId(e.target.value)}>
-                {stages.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
-              </select>
-            </div>
+            {!modoLote && (
+              <div>
+                <label className={rotuloCls}>Etapa de entrada</label>
+                <select className={selectCls} value={stageId} onChange={e => setStageId(e.target.value)}>
+                  {stages.map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
+                </select>
+              </div>
+            )}
+            {comercialOk && !modoLote && (
+              <div>
+                <label className={rotuloCls}>Segmento</label>
+                <select className={selectCls} value={segmentoId} onChange={e => setSegmentoId(e.target.value)}>
+                  <option value="">Sem segmento</option>
+                  {segmentos.map(sg => <option key={sg.id} value={sg.id}>{sg.nome}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className={rotuloCls}>Responsável padrão</label>
               <select className={selectCls} value={respId} onChange={e => setRespId(e.target.value)}>
@@ -373,7 +447,7 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
                 {TEMPERATURAS.map(t => <option key={t.key} value={t.key}>{t.icon} {t.label}</option>)}
               </select>
             </div>
-            {cadences.length > 0 && (
+            {cadences.length > 0 && !modoLote && (
               <div className="sm:col-span-2">
                 <label className={rotuloCls}>Régua de follow-up</label>
                 <select className={selectCls} value={cadenceId} onChange={e => setCadenceId(e.target.value)}>
@@ -384,6 +458,17 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
               </div>
             )}
           </div>
+
+          {/* Sem classe: vão como B, sem os toques só para classe A (ex.: visita) */}
+          {semClasse.length > 0 && (
+            <ClassificarSemClasse
+              itens={semClasse.map(({ l, idx }) => ({ key: String(idx), nome: l.nome, empresa: l.empresa, cidade: l.cidade }))}
+              onClassificar={(keys, c) => setClasseManual(cur => {
+                const n = { ...cur }
+                for (const k of keys) n[Number(k)] = c
+                return n
+              })} />
+          )}
 
           {/* Resumo */}
           <div className="flex flex-wrap items-center gap-4 px-4 py-3 rounded-2xl bg-white/[0.02] border border-white/[0.07]">
@@ -399,6 +484,12 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
             )}
             {invalidas > 0 && (
               <span className="text-slate-500 text-[11px]">{invalidas} linha(s) sem nome serão ignoradas</span>
+            )}
+            {bloqueadas > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-red-300 text-[11px]"
+                title="Esses contatos pediram para não serem mais contatados (LGPD)">
+                <Ban className="w-3.5 h-3.5" /> {bloqueadas} bloqueado(s): pediram para parar
+              </span>
             )}
           </div>
 
@@ -426,7 +517,8 @@ export default function ImportarModal({ funilId, stages, profiles, cadences, lea
           <p className="text-slate-400 text-xs max-w-sm">
             {resultado.pulados > 0 && <>{resultado.pulados} pulado(s) por já estarem na base. </>}
             {resultado.invalidos > 0 && <>{resultado.invalidos} linha(s) sem nome ignorada(s). </>}
-            {cadenceId ? 'Os toques da régua já estão na Agenda.' : 'Aplique uma régua quando quiser começar os toques.'}
+            {modoLote ? 'Eles já estão selecionados no lote.'
+              : cadenceId ? 'Os toques da régua já estão na Agenda.' : 'Aplique uma régua quando quiser começar os toques.'}
           </p>
           <button onClick={onClose}
             className="mt-2 px-6 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold transition-colors">

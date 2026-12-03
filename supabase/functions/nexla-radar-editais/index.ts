@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- respostas JSON do PNCP, sem schema publicado */
 // Edge Function: nexla-radar-editais
 // Busca editais com propostas abertas no PNCP e grava em nexla_editais.
 //

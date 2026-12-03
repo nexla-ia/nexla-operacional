@@ -537,8 +537,10 @@ export default function KanbanBoard({ pendingTask, onPendingTaskConsumed, role }
     setLoading(true)
     setMigrationPending(false)
 
-    let { data: cols, error: colsErr } = await supabase
+    const colsRes = await supabase
       .from('kanban_columns').select('*').order('position')
+    let cols = colsRes.data
+    const colsErr = colsRes.error
 
     if (colsErr) { setMigrationPending(true); setLoading(false); return }
 

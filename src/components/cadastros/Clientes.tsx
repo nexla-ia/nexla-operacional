@@ -576,6 +576,7 @@ export default function Clientes({ readOnly = false, onClientCreated }: { readOn
 
   function openNew() { setInitial(EMPTY); setEditId(null); setModal(true) }
   function openEdit(c: Client) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- tira id e ativo do formulário
     const { id: _id, ativo: _ativo, ...rest } = c
     setInitial(rest); setEditId(c.id); setModal(true)
   }

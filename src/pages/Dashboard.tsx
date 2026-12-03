@@ -3,7 +3,7 @@ import {
   LogOut, Menu, LayoutGrid, FolderKanban, ChevronDown,
   Users, UserCog, CalendarDays, Receipt, RefreshCw, ArrowDownCircle, MessageCircle,
   LayoutDashboard, AlertTriangle, Wallet, FileText, Activity, Heart, Lock, Clock, Target, Star, Radar,
-  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3, Search, BookOpen,
+  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3, Search, BookOpen, Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -115,6 +115,8 @@ const NAV: NavItem[] = [
       { type: 'leaf', id: 'cobranca',     label: 'Cobranças',            icon: MessageCircle   },
     ],
   },
+  // Só admin: cotação do dólar, limite do Buscador e usuários do gestor IA
+  { type: 'leaf', id: 'configuracoes', label: 'Configurações', icon: Settings },
 ]
 
 const SECTION_LABELS: Record<string, string> = {
@@ -126,7 +128,7 @@ const SECTION_LABELS: Record<string, string> = {
   clientes: 'Clientes', usuarios: 'Usuários',
   'fluxo-caixa': 'Fluxo de Caixa',
   despesas: 'Despesas', mensalidades: 'Mensalidades',
-  entradas: 'Entradas de Projetos', cobranca: 'Cobranças',
+  entradas: 'Entradas de Projetos', cobranca: 'Cobranças', configuracoes: 'Configurações',
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────

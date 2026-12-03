@@ -204,6 +204,14 @@ export function soDigitos(v?: string | null): string {
   return (v || '').replace(/\D/g, '')
 }
 
+/** Link de ligação sempre em `tel:+55DDDNUMERO` (o Vincular ao Celular do Windows
+    precisa do DDI). Se o número já começa com 55 e tem DDI, não repete o código. */
+export function telLink(phone?: string | null): string {
+  const d = soDigitos(phone).replace(/^0+/, '')
+  if (!d) return ''
+  return `tel:+${d.length >= 12 && d.startsWith('55') ? d : '55' + d}`
+}
+
 /** Link do WhatsApp com DDI 55 quando o número vem só com DDD. */
 export function waLink(phone?: string | null): string {
   const d = soDigitos(phone)

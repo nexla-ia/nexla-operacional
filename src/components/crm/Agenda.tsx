@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import type { CrmLead, CrmTask, CrmProfile, CrmCanal } from '../../lib/types'
 import { canalOf, hojeISO, addDias, diasAte, fmtDataBR, labelDia, waLink, soDigitos, CANAIS } from './constants'
+import { BotaoLigar } from '../comercial/Ligacao'
 
 interface AgendaItem {
   key:       string
@@ -26,11 +27,13 @@ interface Props {
   onOpenLead:   (leadId: string) => void
   onToggleTask: (task: CrmTask, concluida: boolean) => void
   onReschedule: (task: CrmTask, date: string, cascata?: boolean) => void
+  /** Quem está usando (vai no histórico quando liga pelo sistema). */
+  autor?:       string | null
 }
 
 const DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
-export default function Agenda({ leads, tasks, profiles, meId, isAdmin, onOpenLead, onToggleTask, onReschedule }: Props) {
+export default function Agenda({ leads, tasks, profiles, meId, isAdmin, onOpenLead, onToggleTask, onReschedule, autor = null }: Props) {
   const [modo, setModo]             = useState<'lista' | 'semana'>('lista')
   const [filtroCanal, setFiltroCanal] = useState<string>('todos')
   const [filtroResp, setFiltroResp]   = useState<string>(isAdmin ? 'todos' : (meId ?? 'todos'))
@@ -210,7 +213,7 @@ export default function Agenda({ leads, tasks, profiles, meId, isAdmin, onOpenLe
                 </p>
                 <div className="space-y-2">
                   {g.itens.map(item => (
-                    <LinhaAgenda key={item.key} item={item} hoje={hoje}
+                    <LinhaAgenda key={item.key} item={item} hoje={hoje} autor={autor}
                       onOpenLead={onOpenLead} onToggleTask={onToggleTask} onReschedule={onReschedule} />
                   ))}
                 </div>
@@ -297,9 +300,10 @@ export default function Agenda({ leads, tasks, profiles, meId, isAdmin, onOpenLe
 
 // ── Linha da lista ────────────────────────────────────────────────────────────
 
-function LinhaAgenda({ item, hoje, onOpenLead, onToggleTask, onReschedule }: {
+function LinhaAgenda({ item, hoje, autor, onOpenLead, onToggleTask, onReschedule }: {
   item:         AgendaItem
   hoje:         string
+  autor:        string | null
   onOpenLead:   (id: string) => void
   onToggleTask: (t: CrmTask, concluida: boolean) => void
   onReschedule: (t: CrmTask, date: string, cascata?: boolean) => void
@@ -355,10 +359,10 @@ function LinhaAgenda({ item, hoje, onOpenLead, onToggleTask, onReschedule }: {
               className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-colors">
               <MessageCircle className="w-3.5 h-3.5" />
             </a>
-            <a href={`tel:${tel}`} onClick={e => e.stopPropagation()} title="Ligar"
+            <BotaoLigar telefone={item.lead.telefone} leadId={item.lead.id} autor={autor}
               className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors">
               <Phone className="w-3.5 h-3.5" />
-            </a>
+            </BotaoLigar>
           </>
         )}
         {item.task && !feita && (

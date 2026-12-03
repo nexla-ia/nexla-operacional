@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Plus, X, Search, Loader2, GripVertical, Edit2, Trash2, Target,
   AlertTriangle, Clock, CalendarClock, Trophy, Flame, CheckSquare,
@@ -118,6 +118,9 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
 
   const [panelId, setPanelId]     = useState<string | null>(null)
   const [novoLead, setNovoLead]   = useState<NovoLeadForm | null>(null)
+  const [erroNovoLead, setErroNovoLead] = useState('')   // nome vazio: aparece embaixo do campo
+  const [erroCriar, setErroCriar] = useState('')         // falha ao gravar: aparece acima dos botões
+  const nomeNovoLeadRef = useRef<HTMLInputElement>(null)
   const [stageModal, setStageModal]   = useState<StageForm | null>(null)
   const [funnelModal, setFunnelModal] = useState<{ id: string | null; nome: string } | null>(null)
   const [cadenciaModal, setCadenciaModal] = useState(false)
@@ -518,9 +521,21 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
     setPerdaModal(null)
   }
 
+  function fecharNovoLead() {
+    setNovoLead(null)
+    setErroNovoLead('')
+    setErroCriar('')
+  }
+
   async function criarLead() {
     if (!novoLead) return
-    if (novoLead.nome.trim().length < 2) { setErro('Informe o nome do lead.'); return }
+    if (novoLead.nome.trim().length < 2) {
+      setErroNovoLead('Informe o nome do lead (pelo menos 2 letras).')
+      nomeNovoLeadRef.current?.focus()
+      return
+    }
+    setErroNovoLead('')
+    setErroCriar('')
     setSaving(true)
     const resp = profiles.find(p => p.id === novoLead.responsavel_id)
     const { data, error } = await supabase.from('crm_leads').insert({
@@ -545,7 +560,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
       } : {}),
     }).select().single()
     setSaving(false)
-    if (error) { setErro('Erro ao criar lead: ' + error.message); return }
+    if (error) { setErroCriar('Erro ao criar lead: ' + error.message); return }
     const novo = data as CrmLead
     setLeads(cur => [novo, ...cur])
     await logInteracao(novo.id, 'nota', 'Lead cadastrado')
@@ -1045,6 +1060,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
             onOpenLead={setPanelId}
             onToggleTask={toggleTarefa}
             onReschedule={reagendarTarefa}
+            autor={me?.nome ?? null}
           />
         </div>
       )}
@@ -1149,22 +1165,24 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
 
       {/* ── Modal: novo lead ── */}
       {novoLead && (
-        <Modal titulo="Novo Lead" Icon={Target} onClose={() => setNovoLead(null)}>
+        <Modal titulo="Novo Lead" Icon={Target} onClose={fecharNovoLead}>
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className={labelCls}>Nome *</label>
                 <div className="flex gap-2">
                   {comercialOk && (
-                    <select className={`${selectCls} w-[86px] shrink-0 px-2`} value={novoLead.tratamento} title="Tratamento"
+                    <select className={`${selectCls.replace('w-full', '')} !w-20 flex-none !px-2`} value={novoLead.tratamento} title="Tratamento"
                       onChange={e => setNovoLead({ ...novoLead, tratamento: e.target.value })}>
                       <option value="">—</option>
                       {TRATAMENTOS.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
                   )}
-                  <input className={inputCls} value={novoLead.nome} autoFocus
-                    onChange={e => setNovoLead({ ...novoLead, nome: e.target.value })} placeholder="Nome do contato" />
+                  <input ref={nomeNovoLeadRef} className={`${inputCls} flex-1 min-w-0 ${erroNovoLead ? '!border-red-500/60' : ''}`} value={novoLead.nome} autoFocus
+                    aria-invalid={!!erroNovoLead}
+                    onChange={e => { setNovoLead({ ...novoLead, nome: e.target.value }); setErroNovoLead('') }} placeholder="Nome do contato" />
                 </div>
+                {erroNovoLead && <p className="mt-1.5 text-red-300 text-[11px]">{erroNovoLead}</p>}
               </div>
               <div>
                 <label className={labelCls}>Empresa</label>
@@ -1273,8 +1291,13 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
                 onChange={e => setNovoLead({ ...novoLead, observacoes: e.target.value })}
                 placeholder="Contexto da negociação, necessidade do cliente, próximo passo..." />
             </div>
+            {(erroNovoLead || erroCriar) && (
+              <p role="alert" className="px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/25 text-red-300 text-xs">
+                {erroNovoLead || erroCriar}
+              </p>
+            )}
             <div className="flex gap-3 pt-1">
-              <button onClick={() => setNovoLead(null)}
+              <button onClick={fecharNovoLead}
                 className="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-300 text-sm font-medium hover:bg-white/10 transition-colors">
                 Cancelar
               </button>

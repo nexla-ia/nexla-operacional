@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Layers, Plus, ChevronRight, RefreshCw, Search, FileSpreadsheet, CalendarCheck, type LucideIcon } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
-  CrmLead, CrmTask, CrmLote, CrmSegment, CrmCadence, CrmCadenceStep, CrmProfile, CrmStage,
+  CrmLead, CrmTask, CrmLote, CrmSegment, CrmCadence, CrmCadenceStep, CrmProfile, CrmStage, CrmTemplate,
 } from '../../lib/types'
+import type { Mudancas } from './resultados'
 import { fmtDataBR } from '../crm/constants'
 import {
   buscarTodos, carregarEu, comercialDisponivel, encerrarLotesConcluidos, statusLote, STATUS_LOTE, diaSemana, type Eu,
@@ -36,6 +37,7 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
   const [stages, setStages]       = useState<CrmStage[]>([])
   const [leads, setLeads]         = useState<CrmLead[]>([])
   const [tarefas, setTarefas]     = useState<CrmTask[]>([])
+  const [templates, setTemplates] = useState<CrmTemplate[]>([])
   const [novo, setNovo]           = useState(false)
   const [abertoId, setAbertoId]   = useState<string | null>(null)
   const [filtroResp, setFiltroResp] = useState('todos')
@@ -46,7 +48,7 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
     if (!ok.segmentos || !ok.lotes) { setPendente(true); setLoading(false); return }
     setPendente(false)
 
-    const [{ me: eu, profiles: pf }, lt, sg, cd, st, stg, ld, tk] = await Promise.all([
+    const [{ me: eu, profiles: pf }, lt, sg, cd, st, stg, ld, tk, tp] = await Promise.all([
       carregarEu(),
       supabase.from('crm_lotes').select('*').order('data_disparo', { ascending: false }),
       supabase.from('crm_segments').select('*').order('nome'),
@@ -57,6 +59,7 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
         .not('lote_id', 'is', null).order('id').range(de, ate)),
       buscarTodos<CrmTask>((de, ate) => supabase.from('crm_tasks').select('*')
         .not('lote_id', 'is', null).order('id').range(de, ate)),
+      ok.templates ? supabase.from('crm_templates').select('*').order('posicao') : Promise.resolve({ data: [] }),
     ])
     if (lt.error) setErro('Erro ao carregar lotes: ' + lt.error.message)
     setMe(eu)
@@ -75,7 +78,36 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
     setStages((stg.data ?? []) as CrmStage[])
     setLeads(ld.data)
     setTarefas(tk.data)
+    setTemplates((tp.data ?? []) as CrmTemplate[])
     setLoading(false)
+  }
+
+  /** Aplica no estado local o que um fluxo de resultado gravou (matriz e métricas atualizam na hora). */
+  function aplicarMudancas(leadId: string, m: Mudancas) {
+    if (Object.keys(m.lead).length) setLeads(cur => cur.map(l => (l.id === leadId ? { ...l, ...m.lead } as CrmLead : l)))
+    if (m.tasks.length || m.novas.length) {
+      setTarefas(cur => [
+        ...cur.map(t => { const c = m.tasks.find(x => x.id === t.id); return c ? { ...t, ...c.changes } as CrmTask : t }),
+        ...m.novas.filter(n => n.lote_id),
+      ])
+    }
+  }
+
+  /** Troca (ou tira, devolvendo null) leads no estado local. */
+  function mudarLeads(fn: (l: CrmLead) => CrmLead | null) {
+    setLeads(cur => cur.flatMap(l => { const n = fn(l); return n ? [n] : [] }))
+  }
+
+  /** Recarrega só a linha de um lead (ao fechar o painel). */
+  async function recarregarLead(id: string) {
+    const [l, t] = await Promise.all([
+      supabase.from('crm_leads').select('*').eq('id', id).maybeSingle(),
+      supabase.from('crm_tasks').select('*').eq('lead_id', id).not('lote_id', 'is', null),
+    ])
+    if (l.error || t.error) return
+    const lead = l.data as CrmLead | null
+    setLeads(cur => (lead ? cur.map(x => (x.id === id ? lead : x)) : cur.filter(x => x.id !== id)))
+    setTarefas(cur => [...cur.filter(x => x.lead_id !== id), ...((t.data ?? []) as CrmTask[])])
   }
 
   useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -96,10 +128,17 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
       <LoteDetalhe
         lote={aberto}
         segmento={aberto.segmento_id ? segById.get(aberto.segmento_id) ?? null : null}
+        segmentos={segmentos}
+        templates={templates}
+        profiles={profiles}
+        me={me}
         passos={passos.filter(p => p.cadence_id === aberto.cadence_id)}
         leads={leads.filter(l => l.lote_id === aberto.id)}
         tarefas={tarefas.filter(t => t.lote_id === aberto.id)}
         stages={stages}
+        onMudancas={aplicarMudancas}
+        onLeads={mudarLeads}
+        onRecarregarLead={recarregarLead}
         onVoltar={() => setAbertoId(null)}
       />
     )

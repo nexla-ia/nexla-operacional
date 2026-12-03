@@ -16,6 +16,7 @@ import {
 } from './constants'
 import { CLASSES, TRATAMENTOS, FONTES_LEAD } from '../comercial/constants'
 import { instagramUrl } from '../comercial/templates'
+import { BotaoLigar } from '../comercial/Ligacao'
 
 const inputCls = `w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
   placeholder-slate-500 focus:outline-none focus:border-indigo-500/40 transition-colors`
@@ -216,11 +217,16 @@ export default function LeadPanel({
                 ${tel ? 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/20 hover:bg-emerald-500/20' : 'bg-white/[0.03] text-slate-600 ring-1 ring-white/[0.06] pointer-events-none'}`}>
               <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
             </a>
-            <a href={tel ? `tel:${tel}` : undefined}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold transition-colors
-                ${tel ? 'bg-white/[0.04] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.08]' : 'bg-white/[0.03] text-slate-600 ring-1 ring-white/[0.06] pointer-events-none'}`}>
-              <Phone className="w-3.5 h-3.5" /> Ligar
-            </a>
+            {tel ? (
+              <BotaoLigar telefone={lead.telefone} leadId={lead.id} autor={me?.nome ?? null} onRegistrada={carregar}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold transition-colors bg-white/[0.04] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.08]">
+                <Phone className="w-3.5 h-3.5" /> Ligar
+              </BotaoLigar>
+            ) : (
+              <span className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-white/[0.03] text-slate-600 ring-1 ring-white/[0.06]">
+                <Phone className="w-3.5 h-3.5" /> Ligar
+              </span>
+            )}
             <a href={lead.email ? `mailto:${lead.email}` : undefined}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold transition-colors
                 ${lead.email ? 'bg-white/[0.04] text-slate-300 ring-1 ring-white/[0.07] hover:bg-white/[0.08]' : 'bg-white/[0.03] text-slate-600 ring-1 ring-white/[0.06] pointer-events-none'}`}>

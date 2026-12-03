@@ -14,6 +14,7 @@ import {
 } from './templates'
 import { concluirToque, responder, agoraNao, pediuParar, type Mudancas } from './resultados'
 import RespondeuModal from './RespondeuModal'
+import { BotaoLigar, PosLigacao } from './Ligacao'
 
 export type TarefaComLead = CrmTask & { lead: CrmLead }
 
@@ -26,6 +27,8 @@ interface Props {
   me:         Eu | null
   /** Segmento do lote (quando o lead ainda não tem segmento próprio). */
   segmentoPadraoId?: string | null
+  /** Para onde o botão do fim volta (padrão: "Hoje"). */
+  voltarPara?: string
   onMudancas: (leadId: string, m: Mudancas) => void
   onClose:    () => void
 }
@@ -36,7 +39,7 @@ const TECLAS = 'F feito · N não atendeu · R respondeu · A agora não · P pe
 
 /** Modo sequência: executa um bloco de toques lead a lead, com a mensagem pronta. */
 export default function Sequencia({
-  titulo, tarefas, templates, segmentos, stages, me, segmentoPadraoId, onMudancas, onClose,
+  titulo, tarefas, templates, segmentos, stages, me, segmentoPadraoId, voltarPara = 'Hoje', onMudancas, onClose,
 }: Props) {
   const [fila]                  = useState(tarefas)          // congelada: não muda enquanto executa
   const [idx, setIdx]           = useState(0)
@@ -45,6 +48,7 @@ export default function Sequencia({
   const [respondeu, setRespondeu] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [copiado, setCopiado]   = useState(false)
+  const [ligou, setLigou]       = useState(false)           // clicou em Ligar: mostra o resultado da ligação
   const [toques, setToques]     = useState<Record<string, CrmTask[]>>({})
   const [erro, setErro]         = useState('')
   const [placar, setPlacar]     = useState<Placar>({ feito: 0, nao_atendeu: 0, respondeu: 0, agora_nao: 0, parou: 0, pulado: 0 })
@@ -92,6 +96,7 @@ export default function Sequencia({
   function proximo() {
     setModoAlt(false)
     setCopiado(false)
+    setLigou(false)
     setErro('')
     setIdx(i => i + 1)
   }
@@ -108,14 +113,14 @@ export default function Sequencia({
     }))
   }
 
-  async function executar(acao: 'feito' | 'nao_atendeu' | 'agora_nao' | 'parou' | 'pulado') {
+  async function executar(acao: 'feito' | 'nao_atendeu' | 'agora_nao' | 'parou' | 'pulado', notaExtra = '') {
     if (!atual || !lead || salvando) return
     if (acao === 'pulado') { contar('pulado'); proximo(); return }
     if (acao === 'parou' && !confirm(`${lead.nome} pediu para parar?\n\nSai da cadência e nunca mais entra em lote nem importação.`)) return
     setSalvando(true)
-    const nota = mensagem.trim() && !ehInstrucao && atual.canal !== 'ligacao' && atual.canal !== 'visita' ? `“${mensagem.trim().slice(0, 280)}”` : ''
+    const nota = notaExtra || (mensagem.trim() && !ehInstrucao && atual.canal !== 'ligacao' && atual.canal !== 'visita' ? `“${mensagem.trim().slice(0, 280)}”` : '')
     const m = acao === 'feito'       ? await concluirToque(atual, 'feito', ctx.autor, nota)
-            : acao === 'nao_atendeu' ? await concluirToque(atual, 'nao_atendeu', ctx.autor)
+            : acao === 'nao_atendeu' ? await concluirToque(atual, 'nao_atendeu', ctx.autor, notaExtra)
             : acao === 'agora_nao'   ? await agoraNao(lead, ctx, { task: atual })
             :                          await pediuParar(lead, ctx, { task: atual })
     aplicar(m)
@@ -215,7 +220,7 @@ export default function Sequencia({
               {placar.pulado > 0 && <Chip cor="slate" texto={`${placar.pulado} pulados (continuam pendentes)`} />}
             </div>
             <button onClick={onClose} className="mt-3 px-6 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold transition-colors">
-              Voltar para Hoje
+              Voltar para {voltarPara}
             </button>
           </div>
         ) : atual && lead && (
@@ -317,12 +322,11 @@ export default function Sequencia({
                     <MessageCircle className="w-3.5 h-3.5" /> Abrir WhatsApp
                   </a>
                 )}
-                {tel && (
-                  <a href={`tel:${tel}`}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-500/15 ring-1 ring-blue-500/30 text-blue-200 text-xs font-semibold hover:bg-blue-500/25 transition-colors">
-                    <Phone className="w-3.5 h-3.5" /> Ligar
-                  </a>
-                )}
+                <BotaoLigar telefone={lead.telefone} leadId={lead.id} autor={ctx.autor}
+                  onLigou={() => { if (atual.canal === 'ligacao' && !modoAlt) setLigou(true) }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-500/15 ring-1 ring-blue-500/30 text-blue-200 text-xs font-semibold hover:bg-blue-500/25 transition-colors">
+                  <Phone className="w-3.5 h-3.5" /> Ligar
+                </BotaoLigar>
                 {insta && (
                   <a href={insta} target="_blank" rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pink-500/15 ring-1 ring-pink-500/30 text-pink-200 text-xs font-semibold hover:bg-pink-500/25 transition-colors">
@@ -333,6 +337,14 @@ export default function Sequencia({
               </div>
 
               {erro && <p className="text-red-300 text-xs">{erro}</p>}
+
+              {ligou && !modoAlt && (
+                <PosLigacao salvando={salvando} planoB={alt?.titulo}
+                  onDecisor={() => setRespondeu(true)}
+                  onSecretaria={nota => executar('feito', nota)}
+                  onNaoAtendeu={() => executar('nao_atendeu')}
+                  onCaixaPostal={() => executar('nao_atendeu', 'Caixa postal')} />
+              )}
 
               {/* Resultado */}
               {modoAlt ? (

@@ -55,6 +55,32 @@ export async function concluirToque(task: CrmTask, resultado: CrmResultado, auto
   return m
 }
 
+/** Toda ligação clicada no sistema fica no histórico do lead. */
+export async function registrarLigacao(leadId: string, autor: string | null) {
+  const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  await registrar(leadId, 'ligacao', `Ligação iniciada pelo sistema · ${hora}`, autor)
+}
+
+/** O resultado pode ser desfeito no mesmo dia (toque feito hoje, não cancelado). */
+export function podeDesfazer(task: Pick<CrmTask, 'concluida' | 'concluida_em' | 'resultado'>): boolean {
+  if (!task.concluida || task.resultado === 'cancelado' || !task.concluida_em) return false
+  const d = new Date(task.concluida_em)
+  const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return dia === hojeISO()
+}
+
+/** Desfaz só o resultado deste toque: volta a pendente. A situação do lead não muda. */
+export async function desfazerToque(task: CrmTask, autor: string | null): Promise<Mudancas> {
+  const m = vazio()
+  if (!podeDesfazer(task)) { m.erro = 'Só dá para desfazer um toque feito hoje.'; return m }
+  const changes = { concluida: false, concluida_em: null, resultado: null }
+  const { error } = await supabase.from('crm_tasks').update(changes).eq('id', task.id)
+  if (error) { m.erro = error.message; return m }
+  m.tasks.push({ id: task.id, changes })
+  await registrar(task.lead_id, 'nota', `Resultado desfeito: ${task.titulo}`, autor)
+  return m
+}
+
 /** Respondeu: grava respondeu_em, sai da cadência e vai para "Respondeu". */
 export async function marcarRespondeu(lead: CrmLead, ctx: ContextoResultado, opts: { texto?: string; task?: CrmTask } = {}): Promise<Mudancas> {
   let m = vazio()

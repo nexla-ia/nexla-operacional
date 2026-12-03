@@ -146,6 +146,45 @@ export async function cancelarToquesPendentes(leadIds: string[]): Promise<string
   return null
 }
 
+/** Tira os leads do lote: cancela os toques pendentes da régua e deixa o lead na base (lote_id nulo). */
+export async function tirarDoLote(leadIds: string[], loteNome: string, autor: string | null): Promise<string | null> {
+  const erro = await cancelarToquesPendentes(leadIds)
+  if (erro) return erro
+  for (const ids of emPedacos(leadIds, 100)) {
+    const { error } = await supabase.from('crm_leads').update({ lote_id: null }).in('id', ids)
+    if (error) return error.message
+    await supabase.from('crm_interactions').insert(ids.map(id => ({
+      lead_id: id, tipo: 'nota', conteudo: `Tirado do lote ${loteNome} — toques pendentes cancelados`, autor_nome: autor,
+    })))
+  }
+  return null
+}
+
+/** Troca a classe dos leads. Não cria nem apaga toques: vale para os próximos lotes. */
+export async function mudarClasse(leadIds: string[], classe: 'A' | 'B' | 'C'): Promise<string | null> {
+  for (const ids of emPedacos(leadIds, 100)) {
+    const { error } = await supabase.from('crm_leads').update({ classe }).in('id', ids)
+    if (error) return error.message
+  }
+  return null
+}
+
+/** Acrescenta a etiqueta em cada lead que ainda não a tem. Devolve as novas listas de tags. */
+export async function adicionarEtiqueta(leads: Pick<CrmLead, 'id' | 'tags'>[], etiqueta: string): Promise<{ tags: Map<string, string[]>; erro: string | null }> {
+  const tags = new Map<string, string[]>()
+  const faltam = leads.filter(l => !(l.tags ?? []).includes(etiqueta))
+  for (const grupo of emPedacos(faltam, 20)) {
+    const res = await Promise.all(grupo.map(l => {
+      const novas = [...(l.tags ?? []), etiqueta]
+      tags.set(l.id, novas)
+      return supabase.from('crm_leads').update({ tags: novas }).eq('id', l.id)
+    }))
+    const falha = res.find(r => r.error)
+    if (falha?.error) return { tags, erro: falha.error.message }
+  }
+  return { tags, erro: null }
+}
+
 /** Busca as tarefas de um conjunto de leads (em pedaços, para não estourar a URL). */
 export async function tarefasDosLeads(leadIds: string[]): Promise<CrmTask[]> {
   const out: CrmTask[] = []

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Shapes, Plus, Trash2, Loader2, Save, BookOpen, MessageSquareText, Wallet, Repeat, Eye, Lock,
+  Shapes, Plus, Trash2, Loader2, Save, BookOpen, MessageSquareText, Wallet, Repeat, Eye, Lock, Settings2, AlertTriangle,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { maskBRL, parseBRL, numToMask } from '../../lib/utils'
@@ -12,13 +12,20 @@ import CadenciaModal from '../crm/CadenciaModal'
 import { VARIAVEIS, labelD } from './constants'
 import { buscarTodos, carregarEu, comercialDisponivel, diaSemana, proximaTerca, type Eu } from './dados'
 import { renderizar, variaveisDoLead } from './templates'
-import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, inputCls, selectCls, rotuloCls } from './ui'
+import { GUIAS, useGuia } from './guias'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela, inputCls, selectCls, rotuloCls } from './ui'
 
 type Aba = 'playbook' | 'mensagens' | 'planos' | 'regua'
 
-const LEAD_EXEMPLO: Pick<CrmLead, 'nome' | 'empresa' | 'tratamento' | 'area_atuacao' | 'cidade'> = {
-  nome: 'Ana Souza', empresa: 'Souza Advocacia', tratamento: 'Dra.', area_atuacao: 'Previdenciário', cidade: 'Vilhena',
+type LeadExemplo = Pick<CrmLead, 'nome' | 'empresa' | 'tratamento' | 'area_atuacao' | 'cidade'>
+
+/** Dados fictícios da prévia, quando o segmento ainda não tem lead. */
+const LEAD_EXEMPLO: LeadExemplo = {
+  nome: 'Carlos Mendes', empresa: 'Mendes Advocacia', tratamento: 'Dr.', area_atuacao: 'Previdenciário', cidade: 'Vilhena',
 }
+
+/** Onde a variável clicada é inserida: a última mensagem em que o cursor esteve. */
+type Inserir = (texto: string) => void
 
 /** Comercial › Segmentos: playbook, mensagens, planos e régua de cada nicho. */
 export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
@@ -107,6 +114,8 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
   }
 
   const sel = segmentos.find(s => s.id === selId) ?? null
+  // Sem segmento nenhum, o guia aparece sempre
+  const guia = useGuia('com-segmentos', !loading && !pendente && segmentos.length === 0)
 
   if (loading) return <Carregando />
   if (pendente) return <MigrationPendente arquivos={['044_comercial_segmentos.sql', '045_comercial_lotes.sql', '046_comercial_templates.sql', '048_comercial_seed_advocacia.sql']} onRetry={carregar} />
@@ -121,10 +130,17 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
   return (
     <div className="flex flex-col gap-4 max-w-6xl mx-auto">
       <ErroBanner erro={erro} onClose={() => setErro('')} />
-      <Cabecalho Icon={Shapes} titulo="Segmentos" subtitulo="Nichos de prospecção: playbook, mensagens prontas, planos e régua">
-        {!isAdmin && (
-          <span className="inline-flex items-center gap-1.5 text-slate-500 text-[11px]"><Lock className="w-3 h-3" /> somente leitura</span>
-        )}
+      <Cabecalho Icon={Shapes} titulo="Segmentos" subtitulo="Nichos de prospecção: playbook, mensagens prontas, planos e régua"
+        guia={guia}
+        selo={isAdmin ? (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/10 ring-1 ring-indigo-500/25 text-indigo-200 text-[10px] font-medium">
+            <Settings2 className="w-3 h-3" /> Configuração · só admin edita
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] ring-1 ring-white/[0.08] text-slate-300 text-[10px] font-medium">
+            <Lock className="w-3 h-3" /> Modo consulta
+          </span>
+        )}>
         {isAdmin && (
           <button onClick={novoSegmento}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors">
@@ -133,11 +149,13 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
         )}
       </Cabecalho>
 
+      <GuiaDaTela estado={guia} guia={GUIAS['com-segmentos']} operador={!isAdmin} />
+
       {segmentos.length === 0 ? (
         <Vazio Icon={Shapes} titulo="Nenhum segmento"
           texto="Rode a migration 048_comercial_seed_advocacia.sql para criar o segmento Advocacia com o playbook completo, ou crie um segmento novo." />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)] gap-4">
           {/* Lista */}
           <div className="space-y-1.5">
             {segmentos.map(s => (
@@ -252,8 +270,15 @@ function CabecalhoSegmento({ seg, cadences, isAdmin, onSalvar, onExcluir }: {
             {cadences.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
         </div>
-        <CampoTexto rotulo="Link do vídeo de demo" valor={seg.demo_url ?? ''} disabled={!isAdmin}
-          placeholder="https://..." onSalvar={v => onSalvar({ demo_url: v || null })} />
+        <div>
+          <CampoTexto rotulo="Link do vídeo de demo" valor={seg.demo_url ?? ''} disabled={!isAdmin}
+            placeholder="https://..." onSalvar={v => onSalvar({ demo_url: v || null })} />
+          {!seg.demo_url?.trim() && (
+            <p className="flex items-center gap-1.5 mt-1.5 text-amber-300 text-[11px]">
+              <AlertTriangle className="w-3 h-3 shrink-0" /> Sem vídeo de demo: o toque D2 vai sair sem o link
+            </p>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -296,7 +321,7 @@ function Playbook({ seg, isAdmin, onSalvar }: {
   }
 
   const ro = !isAdmin
-  const celula = `${inputCls} resize-none`
+  const celula = `${inputCls} resize-y min-w-0 break-words`
 
   return (
     <div className="space-y-5" onChange={() => setSalvo(false)}>
@@ -304,7 +329,7 @@ function Playbook({ seg, isAdmin, onSalvar }: {
         <p className={rotuloCls}>Dores · como aparece · o que a IA faz</p>
         <div className="space-y-2">
           {dores.map((d, i) => (
-            <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_1.3fr_1.3fr_auto] gap-2">
+            <div key={i} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_auto] gap-2 pb-2 lg:pb-0 border-b border-white/[0.04] lg:border-0">
               {(['dor', 'como_aparece', 'o_que_a_ia_faz'] as const).map(k => (
                 <textarea key={k} rows={2} className={celula} value={d[k]} disabled={ro}
                   placeholder={k === 'dor' ? 'Dor' : k === 'como_aparece' ? 'Como aparece' : 'O que a IA faz'}
@@ -333,7 +358,7 @@ function Playbook({ seg, isAdmin, onSalvar }: {
         <p className={rotuloCls}>Objeções e respostas</p>
         <div className="space-y-2">
           {objecoes.map((o, i) => (
-            <div key={i} className="grid grid-cols-1 sm:grid-cols-[1fr_2fr_auto] gap-2">
+            <div key={i} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2 pb-2 lg:pb-0 border-b border-white/[0.04] lg:border-0">
               <textarea rows={2} className={celula} value={o.objecao} disabled={ro} placeholder="Objeção"
                 onChange={e => setObjecoes(cur => cur.map((x, j) => (j === i ? { ...x, objecao: e.target.value } : x)))} />
               <textarea rows={3} className={celula} value={o.resposta} disabled={ro} placeholder="Resposta"
@@ -368,7 +393,27 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
   passos: CrmCadenceStep[]; templates: CrmTemplate[]
   onChange: React.Dispatch<React.SetStateAction<CrmTemplate[]>>; onErro: (e: string) => void
 }) {
-  const [exemplo, setExemplo] = useState(LEAD_EXEMPLO)
+  const [exemplo, setExemplo] = useState<LeadExemplo>(LEAD_EXEMPLO)
+  const [deVerdade, setDeVerdade] = useState(false)
+  const inserir = useRef<Inserir | null>(null)
+  const [comAlvo, setComAlvo] = useState(false)
+
+  // Prévia com um lead real do segmento, quando houver
+  useEffect(() => {
+    let vivo = true
+    setExemplo(LEAD_EXEMPLO)
+    setDeVerdade(false)
+    supabase.from('crm_leads').select('nome, empresa, tratamento, area_atuacao, cidade')
+      .eq('segmento_id', seg.id).not('area_atuacao', 'is', null).order('created_at').limit(1)
+      .then(({ data }) => {
+        const l = (data ?? [])[0] as LeadExemplo | undefined
+        if (vivo && l?.nome) { setExemplo(l); setDeVerdade(true) }
+      })
+    return () => { vivo = false }
+  }, [seg.id])
+
+  const focar = (fn: Inserir) => { inserir.current = fn; setComAlvo(true) }
+
   const vars = useMemo(
     () => variaveisDoLead({ lead: exemplo, segmento: seg, vendedor: me?.primeiroNome ?? 'Vendedor', dia: '12/12', hora: '09:00' }),
     [exemplo, seg, me],
@@ -399,7 +444,7 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1fr_240px] gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_240px] gap-4">
       <div className="space-y-4 min-w-0">
         {!seg.cadence_id && (
           <p className="text-amber-300 text-xs">Escolha a régua padrão do segmento para ver as mensagens de cada passo.</p>
@@ -423,7 +468,7 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
               <div className="p-3 space-y-3">
                 {doPasso.length === 0 && <p className="text-slate-600 text-[11px] px-1">Sem mensagem pronta para este passo.</p>}
                 {doPasso.map(t => (
-                  <CartaoTemplate key={t.id} t={t} vars={vars} isAdmin={isAdmin} onSalvar={c => salvar(t.id, c)} onExcluir={() => excluir(t.id)} />
+                  <CartaoTemplate key={t.id} t={t} vars={vars} isAdmin={isAdmin} onFocar={focar} onSalvar={c => salvar(t.id, c)} onExcluir={() => excluir(t.id)} />
                 ))}
               </div>
             </div>
@@ -442,7 +487,7 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
           <div className="p-3 space-y-3">
             {avulsos.length === 0 && <p className="text-slate-600 text-[11px] px-1">Nenhuma.</p>}
             {avulsos.map(t => (
-              <CartaoTemplate key={t.id} t={t} vars={vars} isAdmin={isAdmin} onSalvar={c => salvar(t.id, c)} onExcluir={() => excluir(t.id)} />
+              <CartaoTemplate key={t.id} t={t} vars={vars} isAdmin={isAdmin} onFocar={focar} onSalvar={c => salvar(t.id, c)} onExcluir={() => excluir(t.id)} />
             ))}
           </div>
         </div>
@@ -452,6 +497,7 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
       <div className="space-y-4">
         <div className="rounded-2xl border border-white/[0.07] bg-slate-900/40 p-3 space-y-2">
           <p className={rotuloCls}><Eye className="inline w-3 h-3 mr-1" />Lead de exemplo</p>
+          <p className="text-slate-500 text-[10px] -mt-1">{deVerdade ? 'Um lead deste segmento. Edite para testar.' : 'Dados fictícios. Edite para testar.'}</p>
           {(['tratamento', 'nome', 'empresa', 'area_atuacao', 'cidade'] as const).map(k => (
             <input key={k} className={inputCls} value={exemplo[k] ?? ''} placeholder={k}
               onChange={e => setExemplo(cur => ({ ...cur, [k]: e.target.value }))} />
@@ -459,12 +505,20 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-slate-900/40 p-3">
           <p className={rotuloCls}>Variáveis</p>
-          <div className="space-y-1.5">
+          {isAdmin && (
+            <p className="text-slate-500 text-[10px] -mt-1 mb-2">
+              {comAlvo ? 'Clique para inserir onde está o cursor.' : 'Clique numa mensagem e depois na variável para inserir.'}
+            </p>
+          )}
+          <div className="space-y-1">
             {VARIAVEIS.map(v => (
-              <div key={v.chave}>
+              <button key={v.chave} type="button" disabled={!isAdmin || !comAlvo}
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => inserir.current?.(`{{${v.chave}}}`)}
+                className="block w-full text-left px-1.5 py-1 rounded-lg enabled:hover:bg-indigo-500/10 disabled:cursor-default transition-colors">
                 <code className="text-indigo-300 text-[11px]">{`{{${v.chave}}}`}</code>
-                <p className="text-slate-500 text-[10px] leading-snug">{v.descricao}</p>
-              </div>
+                <span className="block text-slate-500 text-[10px] leading-snug">{v.descricao}</span>
+              </button>
             ))}
           </div>
         </div>
@@ -473,12 +527,24 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
   )
 }
 
-function CartaoTemplate({ t, vars, isAdmin, onSalvar, onExcluir }: {
+function CartaoTemplate({ t, vars, isAdmin, onFocar, onSalvar, onExcluir }: {
   t: CrmTemplate; vars: Record<string, string>; isAdmin: boolean
+  onFocar: (inserir: Inserir) => void
   onSalvar: (c: Partial<CrmTemplate>) => void; onExcluir: () => void
 }) {
   const [titulo, setTitulo] = useState(t.titulo)
   const [corpo, setCorpo]   = useState(t.corpo)
+  const area = useRef<HTMLTextAreaElement>(null)
+
+  /** Insere o texto na posição do cursor e devolve o foco à mensagem. */
+  function inserirNoCursor(texto: string) {
+    const el = area.current
+    if (!el) return
+    const ini = el.selectionStart ?? el.value.length
+    const fim = el.selectionEnd ?? ini
+    setCorpo(el.value.slice(0, ini) + texto + el.value.slice(fim))
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(ini + texto.length, ini + texto.length) })
+  }
   const [obs, setObs]       = useState(t.observacao ?? '')
   const [canal, setCanal]   = useState<CrmCanal>(t.canal)
   const mudou = titulo !== t.titulo || corpo !== t.corpo || obs !== (t.observacao ?? '') || canal !== t.canal
@@ -495,16 +561,21 @@ function CartaoTemplate({ t, vars, isAdmin, onSalvar, onExcluir }: {
           <button onClick={onExcluir} className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10"><Trash2 className="w-3.5 h-3.5" /></button>
         )}
       </div>
-      <textarea rows={4} className={`${inputCls} resize-y font-mono text-[11px] leading-relaxed`} value={corpo} disabled={!isAdmin}
-        placeholder="Texto da mensagem (vazio = só instrução, use a dica abaixo)" onChange={e => setCorpo(e.target.value)} />
-      <input className={inputCls} value={obs} disabled={!isAdmin} placeholder="Dica de uso (ex.: não atendeu → mande áudio de 20s)"
-        onChange={e => setObs(e.target.value)} />
-      {previa && (
-        <div className="px-3 py-2 rounded-lg bg-emerald-500/[0.05] border border-emerald-500/15">
-          <p className="text-[9px] font-mono uppercase tracking-[0.18em] text-emerald-400/70 mb-1">Prévia</p>
-          <p className="text-slate-200 text-xs whitespace-pre-wrap leading-relaxed">{previa}</p>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        <div className="space-y-2 min-w-0">
+          <textarea ref={area} rows={6} className={`${inputCls} resize-y font-mono text-[11px] leading-relaxed`} value={corpo} disabled={!isAdmin}
+            placeholder="Texto da mensagem (vazio = só instrução, use a dica abaixo)" onChange={e => setCorpo(e.target.value)}
+            onFocus={() => onFocar(inserirNoCursor)} />
+          <input className={inputCls} value={obs} disabled={!isAdmin} placeholder="Dica de uso (ex.: não atendeu → mande áudio de 20s)"
+            onChange={e => setObs(e.target.value)} />
         </div>
-      )}
+        <div className="px-3 py-2 rounded-lg bg-emerald-500/[0.05] border border-emerald-500/15 min-w-0">
+          <p className="text-[9px] font-mono uppercase tracking-[0.18em] text-emerald-400/70 mb-1">Prévia</p>
+          {previa
+            ? <p className="text-slate-200 text-xs whitespace-pre-wrap break-words leading-relaxed">{previa}</p>
+            : <p className="text-slate-500 text-[11px]">{obs.trim() || 'Sem texto: este passo é só uma instrução.'}</p>}
+        </div>
+      </div>
       {isAdmin && mudou && (
         <button onClick={() => onSalvar({ titulo: titulo.trim() || t.titulo, corpo, observacao: obs.trim() || null, canal })}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-semibold">

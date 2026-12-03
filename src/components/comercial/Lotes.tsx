@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Layers, Plus, ChevronRight, RefreshCw } from 'lucide-react'
+import { Layers, Plus, ChevronRight, RefreshCw, Search, FileSpreadsheet, CalendarCheck, type LucideIcon } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
   CrmLead, CrmTask, CrmLote, CrmSegment, CrmCadence, CrmCadenceStep, CrmProfile, CrmStage,
@@ -11,10 +11,18 @@ import {
 import { metricasLote } from './metricas'
 import NovoLoteModal from './NovoLoteModal'
 import LoteDetalhe from './LoteDetalhe'
-import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, filtroCls } from './ui'
+import SemanaDoLote from './SemanaDoLote'
+import { GUIAS, useGuia } from './guias'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, GuiaDaTela, filtroCls } from './ui'
 
 /** Comercial › Lotes: criar e acompanhar os lotes de prospecção. */
-export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
+export default function Lotes({ role, comBuscador = false, onIr }: {
+  role: 'admin' | 'operator'
+  /** O usuário tem o Buscador (Fase 5)? */
+  comBuscador?: boolean
+  /** Navega para outra tela (Buscador, Hoje, Pipeline com a importação aberta). */
+  onIr?: (secao: string, opcoes?: { importar?: boolean }) => void
+}) {
   const isAdmin = role === 'admin'
   const [loading, setLoading]     = useState(true)
   const [pendente, setPendente]   = useState(false)
@@ -74,6 +82,8 @@ export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
 
   const segById = useMemo(() => new Map(segmentos.map(s => [s.id, s])), [segmentos])
   const visiveis = lotes.filter(l => filtroResp === 'todos' || l.responsavel_id === filtroResp)
+  // Sem lote nenhum, o guia aparece sempre
+  const guia = useGuia('com-lotes', !loading && !pendente && lotes.length === 0)
 
   if (loading) return <Carregando />
   if (pendente) {
@@ -100,7 +110,7 @@ export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
       <ErroBanner erro={erro} onClose={() => setErro('')} />
 
       <Cabecalho Icon={Layers} titulo="Lotes de prospecção"
-        subtitulo="Leads que começam juntos numa terça e recebem cada toque no mesmo dia">
+        subtitulo="Leads que começam juntos numa terça e recebem cada toque no mesmo dia" guia={guia}>
         {isAdmin && (
           <select value={filtroResp} onChange={e => setFiltroResp(e.target.value)} className={filtroCls}>
             <option value="todos">Todos os responsáveis</option>
@@ -117,9 +127,19 @@ export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
         </button>
       </Cabecalho>
 
+      <GuiaDaTela estado={guia} guia={GUIAS['com-lotes']}
+        acoes={[
+          { label: 'Novo lote', Icon: Plus, onClick: () => setNovo(true) },
+          ...(comBuscador && onIr ? [{ label: 'Ir para o Buscador', Icon: Search, onClick: () => onIr('com-buscador') }] : []),
+        ]} />
+
       {visiveis.length === 0 ? (
-        <Vazio Icon={Layers} titulo="Nenhum lote ainda"
-          texto="Crie o primeiro lote: escolha o segmento, a cidade e a terça do disparo, e importe a planilha de leads." />
+        lotes.length === 0 ? (
+          <PrimeiroLote comBuscador={comBuscador} onIr={onIr} onNovo={() => setNovo(true)}
+            segmentos={segmentos} passos={passos} />
+        ) : (
+          <p className="text-slate-500 text-xs text-center py-10">Nenhum lote deste responsável.</p>
+        )
       ) : (
         <div className="space-y-2">
           {visiveis.map(l => {
@@ -172,6 +192,63 @@ export default function Lotes({ role }: { role: 'admin' | 'operator' }) {
           onCreated={async lote => { setNovo(false); await carregar(); setAbertoId(lote.id) }}
         />
       )}
+    </div>
+  )
+}
+
+// ── Tela vazia: o passo a passo do primeiro lote ──────────────────────────────
+
+function PrimeiroLote({ comBuscador, onIr, onNovo, segmentos, passos }: {
+  comBuscador: boolean
+  onIr?: (secao: string, opcoes?: { importar?: boolean }) => void
+  onNovo: () => void
+  segmentos: CrmSegment[]
+  passos: CrmCadenceStep[]
+}) {
+  const etapas: { titulo: string; texto: string; botoes: { label: string; Icon: LucideIcon; onClick: () => void; principal?: boolean }[] }[] = [
+    {
+      titulo: 'Junte os leads',
+      texto: comBuscador ? 'Busque no Buscador ou importe uma planilha.' : 'Importe uma planilha de leads.',
+      botoes: [
+        ...(onIr ? [{ label: 'Importar planilha', Icon: FileSpreadsheet, onClick: () => onIr('crm', { importar: true }) }] : []),
+        ...(comBuscador && onIr ? [{ label: 'Buscador', Icon: Search, onClick: () => onIr('com-buscador') }] : []),
+      ],
+    },
+    {
+      titulo: 'Crie o lote',
+      texto: 'Segmento, cidade e a terça do disparo. Até 60 empresas.',
+      botoes: [{ label: 'Novo lote', Icon: Plus, onClick: onNovo, principal: true }],
+    },
+    {
+      titulo: 'Execute na tela Hoje',
+      texto: 'Cada toque cai no mesmo dia da semana para todo o lote.',
+      botoes: onIr ? [{ label: 'Ir para Hoje', Icon: CalendarCheck, onClick: () => onIr('com-hoje') }] : [],
+    },
+  ]
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {etapas.map((e, i) => (
+          <div key={e.titulo} className="flex flex-col gap-2 p-4 rounded-2xl bg-slate-900/60 border border-white/[0.07]">
+            <span className="w-7 h-7 rounded-full bg-indigo-500/20 text-indigo-200 text-xs font-bold flex items-center justify-center">{i + 1}</span>
+            <p className="text-white text-sm font-semibold">{e.titulo}</p>
+            <p className="text-slate-400 text-xs flex-1">{e.texto}</p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {e.botoes.map(b => (
+                <button key={b.label} onClick={b.onClick}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                    b.principal ? 'bg-indigo-500 hover:bg-indigo-400 text-white'
+                      : 'bg-white/[0.04] border border-white/[0.08] text-slate-200 hover:bg-white/[0.08]'}`}>
+                  <b.Icon className="w-3.5 h-3.5" />{b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
+        <SemanaDoLote segmentos={segmentos} passos={passos} />
+      </div>
     </div>
   )
 }

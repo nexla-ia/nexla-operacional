@@ -17,7 +17,8 @@ import type { Mudancas } from './fluxo'
 import { confirmacaoDoLead } from './templates'
 import ReuniaoCard from './ReuniaoCard'
 import MetasModal from './MetasModal'
-import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio } from './ui'
+import { DICAS, DICAS_META, GUIAS, useGuia } from './guias'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela } from './ui'
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 const nomeMes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} de ${iso.slice(0, 4)}`
@@ -124,6 +125,7 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
     : reunioes.filter(r => r.responsavel_id === me?.id || r.lead?.responsavel_id === me?.id)
 
   const ctx = { stages, autor: me?.nome ?? null }
+  const guia = useGuia('com-painel')
 
   function aplicarReuniao(m: Mudancas) {
     if (m.erro) setErro('Erro ao salvar a reunião: ' + m.erro)
@@ -138,7 +140,7 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
       <ErroBanner erro={erro} onClose={() => setErro('')} />
 
       <Cabecalho Icon={Gauge} titulo="Painel comercial"
-        subtitulo={`Semana de ${fmtDataBR(semana)} a ${fmtDataBR(domingo)}${semanaAtual ? ' · esta semana' : ''}`}>
+        subtitulo={`Semana de ${fmtDataBR(semana)} a ${fmtDataBR(domingo)}${semanaAtual ? ' · esta semana' : ''}`} guia={guia}>
         <div className="flex items-center gap-1">
           <BotaoIcone onClick={() => setSemana(addDias(semana, -7))} title="Semana anterior"><ChevronLeft className="w-3.5 h-3.5" /></BotaoIcone>
           {!semanaAtual && (
@@ -157,6 +159,8 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
           </button>
         )}
       </Cabecalho>
+
+      <GuiaDaTela estado={guia} guia={GUIAS['com-painel']} />
 
       {/* ── Meta da semana × realizado ── */}
       <Bloco titulo="Meta da semana × realizado" Icon={Target}
@@ -181,7 +185,7 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
         )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
           {METRICAS_META.map(mt => (
-            <BarraMeta key={mt.campo} label={mt.label} moeda={mt.moeda} minimo={mt.minimo}
+            <BarraMeta key={mt.campo} label={mt.label} dica={DICAS_META[mt.campo]} moeda={mt.moeda} minimo={mt.minimo}
               realizado={mt.realizado(realizado)} meta={meta?.[mt.campo as CampoMeta] ?? 0}
               ritmo={mt.minimo ? null : ritmo}
               semVenda={mt.minimo && realizado.fechamentos === 0} />
@@ -197,8 +201,13 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-slate-500 text-[10px] font-mono uppercase tracking-[0.12em]">
-                  {['Pessoa', 'Toques', 'Ligações', 'Visitas', 'Respostas', 'Reun. marc.', 'Reun. real.', 'Fech.', 'Faturamento', 'Aderência'].map((h, i) => (
-                    <th key={h} className={`font-medium py-2 px-2 ${i === 0 ? 'text-left' : 'text-right'}`}>{h}</th>
+                  {([
+                    ['Pessoa'], ['Toques', DICAS_META.toques], ['Ligações', DICAS_META.ligacoes], ['Visitas', DICAS_META.visitas],
+                    ['Respostas', DICAS_META.respostas], ['Reun. marc.', DICAS_META.reunioes_marcadas],
+                    ['Reun. real.', DICAS_META.reunioes_realizadas], ['Fech.', DICAS_META.fechamentos],
+                    ['Faturamento', DICAS.faturamento], ['Aderência', DICAS.aderencia],
+                  ] as [string, string?][]).map(([h, dica], i) => (
+                    <th key={h} title={dica} className={`font-medium py-2 px-2 ${i === 0 ? 'text-left' : 'text-right cursor-help'}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -256,11 +265,11 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
         <Bloco titulo={isAdmin ? 'Funil do mês' : 'Seu funil do mês'} Icon={AlertTriangle}>
           <div className="grid grid-cols-5 gap-1.5 mb-4">
             {([
-              ['Abordados', mesEscopo.abordados], ['Responderam', mesEscopo.respostas],
-              ['Reuniões', mesEscopo.reunioes_marcadas], ['Realizadas', mesEscopo.reunioes_realizadas],
-              ['Ganhos', mesEscopo.fechamentos],
-            ] as [string, number][]).map(([r, v], i) => (
-              <div key={r} className="text-center px-1 py-2 rounded-xl bg-white/[0.02] border border-white/[0.05]">
+              ['Abordados', mesEscopo.abordados, DICAS.abordados], ['Responderam', mesEscopo.respostas, DICAS.respostas],
+              ['Reuniões', mesEscopo.reunioes_marcadas, DICAS.reunioesMarcadas], ['Realizadas', mesEscopo.reunioes_realizadas, DICAS.reunioesRealizadas],
+              ['Ganhos', mesEscopo.fechamentos, DICAS.ganhos],
+            ] as [string, number, string][]).map(([r, v, dica], i) => (
+              <div key={r} title={dica} className="text-center px-1 py-2 rounded-xl bg-white/[0.02] border border-white/[0.05] cursor-help">
                 <p className={`text-base font-bold tabular-nums ${i === 4 && v > 0 ? 'text-emerald-300' : 'text-white'}`}>{v}</p>
                 <p className="text-slate-500 text-[9px] leading-tight">{r}</p>
               </div>
@@ -349,14 +358,14 @@ function Bloco({ titulo, Icon, extra, children }: { titulo: string; Icon: typeof
 
 const fmt = (v: number, moeda?: boolean) => (moeda ? fmtBRLCompact(v) : String(Math.round(v * 10) / 10))
 
-function BarraMeta({ label, realizado, meta, moeda, minimo, ritmo, semVenda }: {
-  label: string; realizado: number; meta: number; moeda?: boolean; minimo?: boolean; ritmo: number | null; semVenda?: boolean
+function BarraMeta({ label, dica, realizado, meta, moeda, minimo, ritmo, semVenda }: {
+  label: string; dica?: string; realizado: number; meta: number; moeda?: boolean; minimo?: boolean; ritmo: number | null; semVenda?: boolean
 }) {
   const pct = progresso(realizado, meta)
   if (minimo) {
     const ok = !semVenda && meta > 0 && realizado >= meta
     return (
-      <div>
+      <div title={dica}>
         <div className="flex items-baseline justify-between text-xs mb-1">
           <span className="text-slate-300">{label}</span>
           <span className="tabular-nums">
@@ -373,7 +382,7 @@ function BarraMeta({ label, realizado, meta, moeda, minimo, ritmo, semVenda }: {
   const largura = Math.min(100, pct ?? 0)
   const cor = pct === null ? 'bg-slate-500/50' : pct >= 100 ? 'bg-emerald-500' : ritmo !== null && pct / 100 >= ritmo ? 'bg-indigo-500' : 'bg-amber-500'
   return (
-    <div>
+    <div title={ritmo !== null && meta > 0 ? `${dica ?? label}\n${DICAS.ritmo}` : dica}>
       <div className="flex items-baseline justify-between text-xs mb-1">
         <span className="text-slate-300">{label}</span>
         <span className="tabular-nums">
@@ -398,7 +407,7 @@ const corAderencia = (v: number | null) => (v === null ? 'text-slate-500' : v >=
 function Aderencia({ linha }: { linha: CrmDesempenhoLinha }) {
   const v = aderencia(linha)
   return (
-    <div>
+    <div title={DICAS.aderencia}>
       <div className="flex items-baseline justify-between text-xs mb-1">
         <span className="text-slate-300">Aderência à régua <span className="text-slate-600 text-[10px]">(toques feitos no dia previsto)</span></span>
         <span className="tabular-nums">

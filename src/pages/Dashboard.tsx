@@ -3,7 +3,7 @@ import {
   LogOut, Menu, LayoutGrid, FolderKanban, ChevronDown,
   Users, UserCog, CalendarDays, Receipt, RefreshCw, ArrowDownCircle, MessageCircle,
   LayoutDashboard, AlertTriangle, Wallet, FileText, Activity, Heart, Lock, Clock, Target, Star, Radar,
-  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3, Search,
+  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3, Search, BookOpen,
   type LucideIcon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -33,6 +33,7 @@ import Segmentos from '../components/comercial/Segmentos'
 import PainelComercial from '../components/comercial/Painel'
 import DesempenhoComercial from '../components/comercial/Desempenho'
 import Buscador from '../components/comercial/Buscador'
+import ComoFunciona from '../components/comercial/ComoFunciona'
 import ErrosN8n from '../components/ErrosN8n'
 import SushiTime from '../components/SushiTime'
 import RadarEditais from '../components/RadarEditais'
@@ -61,6 +62,8 @@ type NavItem = NavLeaf | NavGroup
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
+const COMO_FUNCIONA = 'com-como-funciona'
+
 // Módulo Comercial: a operação de prospecção em lote + o CRM (Pipeline)
 // O Buscador só aparece para admin ou para quem tem a tela 'com-buscador' (crm_pode_buscar).
 const grupoComercial = (comBuscador: boolean): NavGroup => ({
@@ -73,6 +76,8 @@ const grupoComercial = (comBuscador: boolean): NavGroup => ({
     { type: 'leaf', id: 'crm',           label: 'Pipeline',  icon: GitMerge      },
     { type: 'leaf', id: 'com-segmentos', label: 'Segmentos', icon: Shapes        },
     { type: 'leaf', id: 'com-desempenho', label: 'Desempenho', icon: BarChart3   },
+    // Abre um modal, não é uma tela (ver selectLeaf)
+    { type: 'leaf', id: COMO_FUNCIONA,   label: 'Como funciona', icon: BookOpen  },
   ],
 })
 const COMERCIAL = grupoComercial(true)
@@ -169,6 +174,10 @@ export default function Dashboard() {
   // Lead a abrir no Pipeline (ex.: selo "No CRM" do Buscador)
   const [pendingLeadId, setPendingLeadId] = useState<string | null>(null)
   const limparLeadPendente = useCallback(() => setPendingLeadId(null), [])
+  // Abrir a importação de planilha no Pipeline (tela vazia de Lotes)
+  const [pendingImportar, setPendingImportar] = useState(false)
+  const limparImportar = useCallback(() => setPendingImportar(false), [])
+  const [comoFunciona, setComoFunciona]   = useState(false)
   const [activeSection, setActiveSection] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen]     = useState(false)
   const [openGroups, setOpenGroups]       = useState<Set<string>>(new Set([COMERCIAL.id]))
@@ -251,9 +260,18 @@ export default function Dashboard() {
   }
 
   function selectLeaf(id: string) {
+    if (id === COMO_FUNCIONA) { setComoFunciona(true); setSidebarOpen(false); return }
     setActiveSection(id)
     setSidebarOpen(false)
     if (id === 'erros-n8n') setUnreadErrors(0)
+  }
+
+  const podeBuscar = role === 'admin' || hasBuscador
+
+  /** Navegação entre telas a partir de dentro delas (estado vazio, guia, Como funciona). */
+  function irPara(secao: string, opcoes?: { importar?: boolean }) {
+    if (opcoes?.importar) setPendingImportar(true)
+    selectLeaf(secao)
   }
 
   const OPERATOR_NAV: NavItem[] = [
@@ -441,12 +459,15 @@ export default function Dashboard() {
 
           <div className="relative z-10 animate-fade-in-up h-full">
             {section === 'dashboard'    && <DashboardHome role={role ?? undefined} />}
-            {section === 'crm'          && <CRM role={role} abrirLeadId={pendingLeadId} onLeadAberto={limparLeadPendente} />}
+            {section === 'crm'          && (
+              <CRM role={role} abrirLeadId={pendingLeadId} onLeadAberto={limparLeadPendente}
+                abrirImportar={pendingImportar} onImportarAberto={limparImportar} />
+            )}
             {section === 'com-buscador' && (
               <Buscador role={role} onAbrirLead={id => { setPendingLeadId(id); setActiveSection('crm') }} />
             )}
-            {section === 'com-hoje'     && <Hoje role={role} />}
-            {section === 'com-lotes'    && <Lotes role={role} />}
+            {section === 'com-hoje'     && <Hoje role={role} onIr={irPara} />}
+            {section === 'com-lotes'    && <Lotes role={role} comBuscador={podeBuscar} onIr={irPara} />}
             {section === 'com-segmentos' && <Segmentos role={role} />}
             {section === 'com-painel'   && <PainelComercial role={role} />}
             {section === 'com-desempenho' && <DesempenhoComercial role={role} />}
@@ -470,6 +491,9 @@ export default function Dashboard() {
             {section === 'radar_editais' && hasRadar && <RadarEditais />}
             {section === 'configuracoes' && <Configuracoes />}
           </div>
+          {comoFunciona && (
+            <ComoFunciona comBuscador={podeBuscar} onIr={irPara} onClose={() => setComoFunciona(false)} />
+          )}
         </main>
       </div>
     </div>

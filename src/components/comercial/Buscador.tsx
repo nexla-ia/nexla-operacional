@@ -16,7 +16,8 @@ import {
   linhasDeBusca, mudarClasse, ordenarResultados, resultadosDaBusca, usoHoje,
 } from './buscadorApi'
 import NovoLoteModal from './NovoLoteModal'
-import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Numero, Vazio, inputCls, selectCls, rotuloCls, filtroCls } from './ui'
+import { DICAS, GUIAS, useGuia } from './guias'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Numero, Vazio, GuiaDaTela, inputCls, selectCls, rotuloCls, filtroCls } from './ui'
 
 type Aba = 'busca' | 'historico'
 
@@ -230,6 +231,9 @@ export default function Buscador({ role, onAbrirLead }: {
     setInfo(`${ids.length} descartado(s).`)
   }
 
+  // Sem nenhuma busca feita ainda, o guia aparece sempre
+  const guia = useGuia('com-buscador', !loading && !pendente && lista.length === 0 && !busca)
+
   if (loading) return <Carregando />
   if (pendente) return <MigrationPendente arquivos={['049_comercial_buscador_leads.sql']} onRetry={carregar} />
 
@@ -248,7 +252,7 @@ export default function Buscador({ role, onAbrirLead }: {
       )}
 
       <Cabecalho Icon={Search} titulo="Buscador de leads"
-        subtitulo="Empresas do Google com WhatsApp conferido, sem duplicar o que já está no CRM">
+        subtitulo="Empresas do Google com WhatsApp conferido, sem duplicar o que já está no CRM" guia={guia}>
         <div className="flex gap-1 p-1 rounded-xl bg-white/[0.02] border border-white/[0.06]">
           {([['busca', 'Busca', Search], ['historico', 'Buscas anteriores', History]] as const).map(([id, label, Icon]) => (
             <button key={id} onClick={() => setAba(id)}
@@ -259,6 +263,8 @@ export default function Buscador({ role, onAbrirLead }: {
           ))}
         </div>
       </Cabecalho>
+
+      <GuiaDaTela estado={guia} guia={GUIAS['com-buscador']} />
 
       {aba === 'busca' && (
         <>
@@ -349,12 +355,12 @@ export default function Buscador({ role, onAbrirLead }: {
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <Numero label="Encontrados" valor={naoDescartados.length} />
-                <Numero label="Já no CRM" valor={naoDescartados.filter(r => r.status === 'ja_no_crm').length} cor="text-slate-300" />
-                <Numero label="Novos" valor={naoDescartados.filter(r => r.status === 'novo').length} cor="text-indigo-200"
+                <Numero label="Encontrados" valor={naoDescartados.length} dica={DICAS.encontrados} />
+                <Numero label="Já no CRM" valor={naoDescartados.filter(r => r.status === 'ja_no_crm').length} cor="text-slate-300" dica={DICAS.jaNoCrm} />
+                <Numero label="Novos" valor={naoDescartados.filter(r => r.status === 'novo').length} cor="text-indigo-200" dica={DICAS.novos}
                   rodape={`${naoDescartados.filter(r => r.status === 'adicionado').length} já adicionados`} />
-                <Numero label="Com WhatsApp" valor={naoDescartados.filter(r => r.whatsapp === true).length} cor="text-emerald-300" />
-                <Numero label="Classe A" valor={naoDescartados.filter(r => r.classe === 'A').length} cor="text-amber-300" />
+                <Numero label="Com WhatsApp" valor={naoDescartados.filter(r => r.whatsapp === true).length} cor="text-emerald-300" dica={DICAS.comWhatsapp} />
+                <Numero label="Classe A" valor={naoDescartados.filter(r => r.classe === 'A').length} cor="text-amber-300" dica={DICAS.classeA} />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

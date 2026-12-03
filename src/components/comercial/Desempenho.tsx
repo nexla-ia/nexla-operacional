@@ -9,7 +9,8 @@ import DesempenhoCRM, { type Periodo } from '../crm/Desempenho'
 import { buscarTodos, carregarEu, comercialDisponivel, type Eu } from './dados'
 import { TAXAS_FUNIL, aderencia, inicioDoMes, taxa, ticketMedio } from './metas'
 import { labelD } from './constants'
-import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, filtroCls } from './ui'
+import { DICAS, GUIAS, useGuia } from './guias'
+import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela, filtroCls } from './ui'
 
 type Aba = 'vendedor' | 'segmento' | 'lote' | 'passo'
 
@@ -110,6 +111,7 @@ export default function Desempenho({ role }: { role: 'admin' | 'operator' }) {
   const nomePessoa = useMemo(() => new Map(profiles.map(p => [p.id, p.full_name?.trim() || 'Sem nome'])), [profiles])
   const segPorId   = useMemo(() => new Map(segmentos.map(s => [s.id, s])), [segmentos])
   const lotePorId  = useMemo(() => new Map(lotes.map(l => [l.id, l])), [lotes])
+  const guia = useGuia('com-desempenho')
 
   if (loading) return <Carregando />
 
@@ -120,7 +122,7 @@ export default function Desempenho({ role }: { role: 'admin' | 'operator' }) {
       <ErroBanner erro={erro} onClose={() => setErro('')} />
 
       <Cabecalho Icon={BarChart3} titulo="Desempenho comercial"
-        subtitulo={`${fmtDataBR(inicio === '2000-01-01' ? null : inicio) || 'Desde o início'} até hoje`}>
+        subtitulo={`${fmtDataBR(inicio === '2000-01-01' ? null : inicio) || 'Desde o início'} até hoje`} guia={guia}>
         <select value={periodo} onChange={e => setPeriodo(e.target.value as Periodo)} className={filtroCls}>
           {PERIODOS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
         </select>
@@ -129,6 +131,8 @@ export default function Desempenho({ role }: { role: 'admin' | 'operator' }) {
           {carregandoRpc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
       </Cabecalho>
+
+      <GuiaDaTela estado={guia} guia={GUIAS['com-desempenho']} />
 
       <div className="flex gap-1 p-1 rounded-xl bg-white/[0.02] border border-white/[0.06] w-fit flex-wrap">
         {ABAS.map(a => (
@@ -230,13 +234,21 @@ function TabelaTaxas({ linhas, rotulo, nome, comAderencia, destacarPrimeiro }: {
   comAderencia?: boolean
   destacarPrimeiro?: boolean
 }) {
-  const cab = [rotulo, 'Abordados', ...TAXAS_FUNIL.map(t => `${t.label} (${t.ref}%)`), 'Ganhos', 'Ticket médio', 'Faturamento', 'MRR', 'Dias até ganho', 'R$/abordado', ...(comAderencia ? ['Aderência'] : [])]
+  const cab: [string, string?][] = [
+    [rotulo], ['Abordados', DICAS.abordados],
+    ...TAXAS_FUNIL.map(t => [`${t.label} (${t.ref}%)`, `${t.para} ÷ ${t.de}. Referência: ${t.ref}%.`] as [string, string]),
+    ['Ganhos', DICAS.ganhos], ['Ticket médio', DICAS.ticket], ['Faturamento', DICAS.faturamento], ['MRR', DICAS.mrr],
+    ['Dias até ganho', DICAS.diasAteGanho], ['R$/abordado', DICAS.rendimento],
+    ...(comAderencia ? [['Aderência', DICAS.aderencia] as [string, string]] : []),
+  ]
   return (
     <div className="overflow-x-auto -mx-1">
       <table className="w-full text-xs">
         <thead>
           <tr className="text-slate-500 text-[10px] font-mono uppercase tracking-[0.1em]">
-            {cab.map((h, i) => <th key={h} className={`font-medium py-2 px-2 whitespace-nowrap ${i === 0 ? 'text-left' : 'text-right'}`}>{h}</th>)}
+            {cab.map(([h, dica], i) => (
+              <th key={h} title={dica} className={`font-medium py-2 px-2 whitespace-nowrap ${i === 0 ? 'text-left' : 'text-right cursor-help'}`}>{h}</th>
+            ))}
           </tr>
         </thead>
         <tbody>

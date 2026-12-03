@@ -25,6 +25,8 @@ import { confirmacaoDoLead } from '../comercial/templates'
 import { aoConcluirTarefaDeReuniao } from '../comercial/reunioes'
 import RespondeuModal from '../comercial/RespondeuModal'
 import ReunioesDoLead from '../comercial/ReunioesDoLead'
+import { GUIAS, useGuia } from '../comercial/guias'
+import { BotaoGuia, GuiaDaTela } from '../comercial/ui'
 import LeadPanel from './LeadPanel'
 import Agenda from './Agenda'
 import Pipeline from './Pipeline'
@@ -76,12 +78,16 @@ const EMPTY_LEAD: NovoLeadForm = {
 
 // ── Componente ────────────────────────────────────────────────────────────────
 
-export default function CRM({ role, abrirLeadId, onLeadAberto }: {
+export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, onImportarAberto }: {
   role?: 'admin' | 'operator' | null
   /** Abrir este lead assim que carregar (ex.: selo "No CRM" do Buscador). */
   abrirLeadId?: string | null
   onLeadAberto?: () => void
+  /** Abrir a importação de planilha assim que carregar (ex.: tela vazia de Lotes). */
+  abrirImportar?: boolean
+  onImportarAberto?: () => void
 }) {
+  const guia = useGuia('crm')
   const [loading, setLoading]     = useState(true)
   const [migrationPending, setMigrationPending] = useState(false)
   const [me, setMe]               = useState<{ id: string; nome: string } | null>(null)
@@ -136,6 +142,12 @@ export default function CRM({ role, abrirLeadId, onLeadAberto }: {
     }
     onLeadAberto?.()
   }, [abrirLeadId, loading, leads, onLeadAberto])
+
+  useEffect(() => {
+    if (!abrirImportar || loading) return
+    setImportarModal(true)
+    onImportarAberto?.()
+  }, [abrirImportar, loading, onImportarAberto])
 
   async function init() {
     setLoading(true)
@@ -804,6 +816,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto }: {
             <p className="text-white font-semibold text-sm">CRM de Vendas</p>
             <p className="text-slate-400 text-[11px]">{stats.abertos} em aberto · {fmtBRLCompact(stats.pipeline)} no pipeline</p>
           </div>
+          <BotaoGuia guia={guia} />
         </div>
 
         {/* Funis */}
@@ -872,6 +885,8 @@ export default function CRM({ role, abrirLeadId, onLeadAberto }: {
           <Plus className="w-4 h-4" /> Novo Lead
         </button>
       </div>
+
+      <GuiaDaTela estado={guia} guia={GUIAS.crm} />
 
       {/* ── Board ── */}
       {view === 'board' && (

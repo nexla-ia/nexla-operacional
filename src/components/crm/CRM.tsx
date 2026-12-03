@@ -76,7 +76,12 @@ const EMPTY_LEAD: NovoLeadForm = {
 
 // ── Componente ────────────────────────────────────────────────────────────────
 
-export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
+export default function CRM({ role, abrirLeadId, onLeadAberto }: {
+  role?: 'admin' | 'operator' | null
+  /** Abrir este lead assim que carregar (ex.: selo "No CRM" do Buscador). */
+  abrirLeadId?: string | null
+  onLeadAberto?: () => void
+}) {
   const [loading, setLoading]     = useState(true)
   const [migrationPending, setMigrationPending] = useState(false)
   const [me, setMe]               = useState<{ id: string; nome: string } | null>(null)
@@ -121,6 +126,16 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   // ── Carga inicial ───────────────────────────────────────────────────────────
 
   useEffect(() => { init() }, [])
+
+  useEffect(() => {
+    if (!abrirLeadId || loading) return
+    const alvo = leads.find(l => l.id === abrirLeadId)
+    if (alvo) {
+      if (alvo.funil_id) setActiveFunnel(alvo.funil_id)
+      setPanelId(alvo.id)
+    }
+    onLeadAberto?.()
+  }, [abrirLeadId, loading, leads, onLeadAberto])
 
   async function init() {
     setLoading(true)

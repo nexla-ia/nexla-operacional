@@ -4,6 +4,7 @@ import {
   Save, Loader2, Zap, TrendingUp, TrendingDown, ArrowUpDown,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import LimiteBuscadorConfig from './comercial/LimiteBuscadorConfig'
 
 interface ExchangeRate {
   ask:       number
@@ -321,6 +322,9 @@ export default function Configuracoes() {
         Atualize a cotação periodicamente. A taxa salva é usada em todo o sistema para calcular
         o custo de Tokens em reais.
       </div>
+
+      {/* Buscador de leads (migration 049) */}
+      <LimiteBuscadorConfig />
 
     </div>
   )

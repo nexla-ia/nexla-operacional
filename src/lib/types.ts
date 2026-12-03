@@ -142,6 +142,8 @@ export interface CrmLead {
   nao_contatar?: boolean
   retomar_em?:   string | null
   plano_id?:     string | null
+  // Buscador (migration 049)
+  google_place_id?: string | null
 }
 
 export type CrmClasse = 'A' | 'B' | 'C'
@@ -238,6 +240,8 @@ export interface CrmSegment {
   objecoes: CrmObjecao[]
   perguntas_diagnostico: string[]
   created_at: string
+  /** Buscas padrão do Buscador, "termo | área" (migration 049). */
+  termos_busca?: string[]
 }
 
 export interface CrmPlano {
@@ -352,4 +356,46 @@ export interface CrmRespostaPasso {
   titulo: string
   enviados: number
   respostas: number
+}
+
+// ── Comercial · Fase 5: Buscador de Leads (migration 049) ─────────────────────
+
+export interface CrmBusca {
+  id: string
+  user_id: string | null
+  segmento_id: string | null
+  cidade: string
+  uf: string
+  termos: string[]
+  min_avaliacoes_a: number
+  status: 'rodando' | 'ok' | 'erro'
+  chamadas_google: number
+  encontrados: number
+  ja_no_crm: number
+  com_whatsapp: number
+  erro: string | null
+  avisos: string[]
+  iniciado_em: string
+  terminado_em: string | null
+}
+
+export type CrmBuscaResultadoStatus = 'novo' | 'adicionado' | 'descartado' | 'ja_no_crm'
+
+export interface CrmBuscaResultado {
+  id: string
+  busca_id: string
+  place_id: string
+  nome: string
+  telefone: string | null
+  telefone_tipo: 'celular' | 'fixo' | 'outro' | null
+  whatsapp: boolean | null
+  area_atuacao: string | null
+  classe: CrmClasse | null
+  nota: number | null
+  avaliacoes: number
+  endereco: string | null
+  site: string | null
+  maps_url: string | null
+  status: CrmBuscaResultadoStatus
+  lead_id: string | null
 }

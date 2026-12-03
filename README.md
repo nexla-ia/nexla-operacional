@@ -19,6 +19,7 @@ Plataforma interna de gestão operacional da Nexla. Centraliza projetos, cliente
 | **Comercial · Painel** | Meta da semana × realizado (por pessoa e equipe), aderência à régua, mês com projeção, funil com taxas de referência e reuniões da semana |
 | **Comercial · Hoje** | Toques do dia em blocos (lote + passo), executados em sequência com a mensagem pronta e atalhos de teclado |
 | **Comercial · Lotes** | Lotes de prospecção: leads que começam juntos numa terça e recebem cada toque no mesmo dia |
+| **Comercial · Buscador** | Busca empresas no Google Places, confere o WhatsApp (Evolution) e traz para a base ou direto para um lote, sem duplicar |
 | **Comercial · Pipeline** | O CRM: funil kanban, tabela de toques, agenda e alertas; ganho com plano |
 | **Comercial · Segmentos** | Nichos com playbook (dores, objeções, perguntas), mensagens por toque, planos e régua |
 | **Comercial · Desempenho** | Por vendedor, por segmento, por lote e resposta por passo da régua |
@@ -82,10 +83,15 @@ migrations/043_radar_limpeza_encerrados.sql
 | `044_comercial_segmentos.sql` | Segmentos, planos e campos de qualificação do lead (classe, cidade, área, Instagram, tratamento, não contatar…) |
 | `045_comercial_lotes.sql` | Lotes, resultado do toque, passos só para algumas classes, canal Visita, interação Resposta |
 | `046_comercial_templates.sql` | Mensagens prontas de cada toque, com `{{variáveis}}` |
+| `049_comercial_buscador_leads.sql` | Buscador de leads: buscas, resultados, descartados, `crm_leads.google_place_id`, etapa "Na base", limite diário e as funções de adicionar / descartar |
 | `047_comercial_reunioes_metas.sql` | Reuniões (confirmação D-1/2h, no-show, remarcação), metas da semana e do mês, funções `crm_desempenho`, `crm_realizado_semana` e `crm_respostas_por_passo` |
 | `048_comercial_seed_advocacia.sql` | Segmento Advocacia (playbook, planos, régua "Lote Advocacia", mensagens) e funil Prospecção |
 
-Ordem: 044 → 045 → 046 → 048 → 047 (a 047 não depende da 048). Plano completo em `docs/PLANO_COMERCIAL.md`.
+Ordem: 044 → 045 → 046 → 048 → 047 → 049 (a 047 não depende da 048).
+
+**Buscador (049)**: além da migration, publique a Edge Function `nexla-buscador-leads` e cadastre em
+Edge Functions › Secrets: `GOOGLE_PLACES_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY` e `EVOLUTION_INSTANCE`.
+Admin vê a tela; para liberar a outra pessoa: `insert into nexla_tela_acesso (user_id, tela) values ('<uuid>', 'com-buscador');` Plano completo em `docs/PLANO_COMERCIAL.md`.
 
 ### Desenvolvimento
 

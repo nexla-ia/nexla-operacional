@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   LogOut, Menu, LayoutGrid, FolderKanban, ChevronDown,
   Users, UserCog, CalendarDays, Receipt, RefreshCw, ArrowDownCircle, MessageCircle,
   LayoutDashboard, AlertTriangle, Wallet, FileText, Activity, Heart, Lock, Clock, Target, Star, Radar,
-  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3,
+  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3, Search,
   type LucideIcon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -32,6 +32,7 @@ import Lotes from '../components/comercial/Lotes'
 import Segmentos from '../components/comercial/Segmentos'
 import PainelComercial from '../components/comercial/Painel'
 import DesempenhoComercial from '../components/comercial/Desempenho'
+import Buscador from '../components/comercial/Buscador'
 import ErrosN8n from '../components/ErrosN8n'
 import SushiTime from '../components/SushiTime'
 import RadarEditais from '../components/RadarEditais'
@@ -61,17 +62,20 @@ type NavItem = NavLeaf | NavGroup
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
 // Módulo Comercial: a operação de prospecção em lote + o CRM (Pipeline)
-const COMERCIAL: NavGroup = {
+// O Buscador só aparece para admin ou para quem tem a tela 'com-buscador' (crm_pode_buscar).
+const grupoComercial = (comBuscador: boolean): NavGroup => ({
   type: 'group', id: 'grp-comercial', label: 'Comercial', icon: Target,
   children: [
     { type: 'leaf', id: 'com-painel',    label: 'Painel',    icon: Gauge         },
     { type: 'leaf', id: 'com-hoje',      label: 'Hoje',      icon: CalendarCheck },
     { type: 'leaf', id: 'com-lotes',     label: 'Lotes',     icon: Layers        },
+    ...(comBuscador ? [{ type: 'leaf' as const, id: 'com-buscador', label: 'Buscador', icon: Search }] : []),
     { type: 'leaf', id: 'crm',           label: 'Pipeline',  icon: GitMerge      },
     { type: 'leaf', id: 'com-segmentos', label: 'Segmentos', icon: Shapes        },
     { type: 'leaf', id: 'com-desempenho', label: 'Desempenho', icon: BarChart3   },
   ],
-}
+})
+const COMERCIAL = grupoComercial(true)
 
 const NAV: NavItem[] = [
   { type: 'leaf', id: 'dashboard',  label: 'Dashboard',   icon: LayoutDashboard },
@@ -111,7 +115,7 @@ const NAV: NavItem[] = [
 const SECTION_LABELS: Record<string, string> = {
   dashboard: 'Dashboard', crm: 'Comercial · Pipeline', 'com-hoje': 'Comercial · Hoje',
   'com-lotes': 'Comercial · Lotes', 'com-segmentos': 'Comercial · Segmentos',
-  'com-painel': 'Comercial · Painel', 'com-desempenho': 'Comercial · Desempenho', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
+  'com-painel': 'Comercial · Painel', 'com-desempenho': 'Comercial · Desempenho', 'com-buscador': 'Comercial · Buscador', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
   kanban: 'Kanban', 'erros-n8n': 'Erros N8N', nps: 'NPS', acessos: 'Acessos', ponto: 'Ponto',
   sushi_time: 'Sushi Time', radar_editais: 'Radar de Editais',
   clientes: 'Clientes', usuarios: 'Usuários',
@@ -161,6 +165,10 @@ export default function Dashboard() {
   // Telas restritas a usuários específicos (nexla_tela_acesso)
   const [hasSushi, setHasSushi]           = useState(false)
   const [hasRadar, setHasRadar]           = useState(false)
+  const [hasBuscador, setHasBuscador]     = useState(false)
+  // Lead a abrir no Pipeline (ex.: selo "No CRM" do Buscador)
+  const [pendingLeadId, setPendingLeadId] = useState<string | null>(null)
+  const limparLeadPendente = useCallback(() => setPendingLeadId(null), [])
   const [activeSection, setActiveSection] = useState('dashboard')
   const [sidebarOpen, setSidebarOpen]     = useState(false)
   const [openGroups, setOpenGroups]       = useState<Set<string>>(new Set([COMERCIAL.id]))
@@ -185,6 +193,8 @@ export default function Dashboard() {
       setHasSushi(sushi === true)
       const { data: radar } = await supabase.rpc('nexla_tem_tela', { p_tela: 'radar_editais' })
       setHasRadar(radar === true)
+      const { data: buscador, error: errBuscador } = await supabase.rpc('crm_pode_buscar')
+      setHasBuscador(!errBuscador && buscador === true)
       setRole(r)
       if (r === 'operator') setActiveSection('crm')
     })
@@ -247,7 +257,7 @@ export default function Dashboard() {
   }
 
   const OPERATOR_NAV: NavItem[] = [
-    COMERCIAL,
+    grupoComercial(hasBuscador),
     { type: 'leaf', id: 'calendario', label: 'Calendários', icon: CalendarDays },
     { type: 'leaf', id: 'ponto',      label: 'Ponto',       icon: Clock        },
     { type: 'leaf', id: 'kanban',     label: 'Kanban',      icon: LayoutGrid   },
@@ -431,7 +441,10 @@ export default function Dashboard() {
 
           <div className="relative z-10 animate-fade-in-up h-full">
             {section === 'dashboard'    && <DashboardHome role={role ?? undefined} />}
-            {section === 'crm'          && <CRM role={role} />}
+            {section === 'crm'          && <CRM role={role} abrirLeadId={pendingLeadId} onLeadAberto={limparLeadPendente} />}
+            {section === 'com-buscador' && (
+              <Buscador role={role} onAbrirLead={id => { setPendingLeadId(id); setActiveSection('crm') }} />
+            )}
             {section === 'com-hoje'     && <Hoje role={role} />}
             {section === 'com-lotes'    && <Lotes role={role} />}
             {section === 'com-segmentos' && <Segmentos role={role} />}

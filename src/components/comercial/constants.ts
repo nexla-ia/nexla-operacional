@@ -5,6 +5,7 @@ export const FUNIL_PROSPECCAO = 'Prospecção'
 
 /** Etapas do funil Prospecção. Os fluxos de resultado procuram a etapa pelo nome. */
 export const ETAPA = {
+  naBase:           'Na base',
   naCadencia:       'Na cadência',
   respondeu:        'Respondeu',
   reuniaoMarcada:   'Reunião marcada',
@@ -16,6 +17,7 @@ export const ETAPA = {
 } as const
 
 export const ETAPAS_PROSPECCAO: { nome: string; cor: string; posicao: number; alerta_dias: number | null; tipo: 'aberto' | 'ganho' | 'perdido' }[] = [
+  { nome: ETAPA.naBase,           cor: '#475569', posicao: -1, alerta_dias: null, tipo: 'aberto' },
   { nome: ETAPA.naCadencia,       cor: '#64748b', posicao: 0, alerta_dias: null, tipo: 'aberto'  },
   { nome: ETAPA.respondeu,        cor: '#0ea5e9', posicao: 1, alerta_dias: 1,    tipo: 'aberto'  },
   { nome: ETAPA.reuniaoMarcada,   cor: '#6366f1', posicao: 2, alerta_dias: 2,    tipo: 'aberto'  },

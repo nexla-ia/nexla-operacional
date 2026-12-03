@@ -51,6 +51,9 @@ Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
   - `resultados.ts`: fluxos Respondeu / Agora não / Pediu para parar; `reunioes.ts`: reunião
     (confirmar, realizada, no-show, remarcar). Os dois usam `fluxo.ts` e devolvem `Mudancas`.
   - `templates.ts` troca as `{{variáveis}}` das mensagens.
+  - Buscador (Fase 5): `Buscador.tsx` + `buscadorApi.ts` (o nome difere de `Buscador.tsx` de propósito:
+    o Windows não distingue maiúsculas). A busca roda na Edge Function `nexla-buscador-leads`
+    (regras em `normalizar.ts`); chaves do Google/Evolution só nas Secrets, nunca no front.
   - Métricas vêm do banco: `crm_desempenho(inicio, fim, por)` e `crm_realizado_semana(dia)` (047),
     semana de segunda a domingo no fuso America/Porto_Velho; `metas.ts` só compara com a meta.
 

@@ -27,6 +27,8 @@ interface Props {
   me:        Eu | null
   onClose:   () => void
   onCreated: (lote: CrmLote) => void
+  /** Abrir já preenchido (Buscador › "Criar lote com selecionados"). */
+  inicial?:  { segmentoId?: string | null; cidade?: string | null; leadIds?: string[] }
 }
 
 type FiltroSeg = 'segmento' | 'sem' | 'todos'
@@ -38,14 +40,14 @@ function emPedacos<T>(itens: T[], n: number): T[][] {
 }
 
 /** Criar lote: dados → leads → confirmar (gera os toques de todo mundo de uma vez). */
-export default function NovoLoteModal({ segmentos, cadences, passos, profiles, lotes, me, onClose, onCreated }: Props) {
+export default function NovoLoteModal({ segmentos, cadences, passos, profiles, lotes, me, onClose, onCreated, inicial }: Props) {
   const ativos = segmentos.filter(s => s.ativo)
-  const segInicial = ativos[0] ?? segmentos[0] ?? null
+  const segInicial = segmentos.find(s => s.id === inicial?.segmentoId) ?? ativos[0] ?? segmentos[0] ?? null
 
   const [etapa, setEtapa]         = useState<'dados' | 'leads'>('dados')
   const [segmentoId, setSegmentoId] = useState(segInicial?.id ?? '')
   const [cadenceId, setCadenceId] = useState(segInicial?.cadence_id ?? '')
-  const [cidade, setCidade]       = useState('')
+  const [cidade, setCidade]       = useState(inicial?.cidade ?? '')
   const [respId, setRespId]       = useState(me?.id ?? '')
   const [disparo, setDisparo]     = useState(proximaTerca())
   const [nome, setNome]           = useState('')
@@ -99,6 +101,14 @@ export default function NovoLoteModal({ segmentos, cadences, passos, profiles, l
     if (!p) setErro('Não consegui criar o funil Prospecção.')
     setProsp(p)
     setBase(ld.data)
+    // Leads que vieram pré-escolhidos (só os que podem entrar num lote)
+    if (inicial?.leadIds?.length && selecionados.size === 0) {
+      const ids = new Set(inicial.leadIds)
+      setSelecionados(new Set(ld.data
+        .filter(l => ids.has(l.id) && l.status === 'aberto' && !l.nao_contatar
+          && (!l.lote_id || (!!l.retomar_em && l.retomar_em <= hoje)))
+        .map(l => l.id)))
+    }
     setCarregando(false)
   }
 

@@ -4,6 +4,7 @@
 import { supabase } from '../../lib/supabase'
 import type {
   CrmProfile, CrmFunnel, CrmStage, CrmLead, CrmLote, CrmLoteStatus, CrmCadenceStep, CrmTask,
+  CrmDesempenhoLinha, CrmMetaSemana,
 } from '../../lib/types'
 import { addDias, hojeISO } from '../crm/constants'
 import { FUNIL_PROSPECCAO, ETAPAS_PROSPECCAO, CLASSE_PADRAO, DIAS_SEMANA } from './constants'
@@ -165,4 +166,68 @@ export async function encerrarLotesConcluidos(lotes: CrmLote[], tarefas: Pick<Cr
   }).map(l => l.id)
   if (encerrar.length) await supabase.from('crm_lotes').update({ status: 'encerrado' }).in('id', encerrar)
   return encerrar
+}
+
+// ── Painel com gráficos (só leitura) ─────────────────────────────────────────
+
+/** Início do dia local em ISO, para filtrar timestamps (concluida_em). */
+const inicioDoDiaISO = (dia: string) => new Date(`${dia}T00:00:00`).toISOString()
+
+/** crm_desempenho de cada um dos 7 dias da semana (fim exclusivo: dia + 1). */
+export async function desempenhoPorDia(semana: string): Promise<{ dias: CrmDesempenhoLinha[][]; error: string | null }> {
+  const res = await Promise.all(Array.from({ length: 7 }, (_, i) => {
+    const dia = addDias(semana, i)
+    return supabase.rpc('crm_desempenho', { p_inicio: dia, p_fim: addDias(dia, 1), p_por: 'responsavel' })
+  }))
+  const erro = res.find(r => r.error)?.error
+  return { dias: res.map(r => (r.data ?? []) as CrmDesempenhoLinha[]), error: erro?.message ?? null }
+}
+
+/** crm_desempenho de várias semanas (segunda a domingo) e as metas dessas semanas. */
+export async function desempenhoPorSemana(semanas: string[]): Promise<{ linhas: CrmDesempenhoLinha[][]; metas: CrmMetaSemana[]; error: string | null }> {
+  const [res, mt] = await Promise.all([
+    Promise.all(semanas.map(s => supabase.rpc('crm_desempenho', { p_inicio: s, p_fim: addDias(s, 7), p_por: 'responsavel' }))),
+    supabase.from('crm_metas_semana').select('*').in('semana_inicio', semanas),
+  ])
+  const erro = res.find(r => r.error)?.error ?? mt.error
+  return {
+    linhas: res.map(r => (r.data ?? []) as CrmDesempenhoLinha[]),
+    metas: (mt.data ?? []) as CrmMetaSemana[],
+    error: erro?.message ?? null,
+  }
+}
+
+export type TarefaResumo = Pick<CrmTask, 'id' | 'due_date' | 'concluida' | 'concluida_em' | 'resultado' | 'canal' | 'responsavel_id'>
+
+/** Tarefas da semana: as previstas (due_date na semana) e as feitas (concluídas na semana). */
+export async function tarefasDaSemana(semana: string): Promise<{ previstas: TarefaResumo[]; feitas: TarefaResumo[]; error: string | null }> {
+  const campos = 'id, due_date, concluida, concluida_em, resultado, canal, responsavel_id'
+  const [pr, ft] = await Promise.all([
+    buscarTodos<TarefaResumo>((de, ate) => supabase.from('crm_tasks').select(campos)
+      .gte('due_date', semana).lte('due_date', addDias(semana, 6)).order('id').range(de, ate)),
+    buscarTodos<TarefaResumo>((de, ate) => supabase.from('crm_tasks').select(campos)
+      .eq('concluida', true).gte('concluida_em', inicioDoDiaISO(semana)).lt('concluida_em', inicioDoDiaISO(addDias(semana, 7)))
+      .order('id').range(de, ate)),
+  ])
+  return { previstas: pr.data, feitas: ft.data, error: pr.error ?? ft.error }
+}
+
+/** Lotes ainda não encerrados, com os leads e as tarefas deles e o nome da régua. */
+export async function lotesAtivos(): Promise<{
+  lotes: CrmLote[]; reguas: Map<string, string>; leads: CrmLead[]; tarefas: CrmTask[]; error: string | null
+}> {
+  const [lt, cd] = await Promise.all([
+    supabase.from('crm_lotes').select('*').order('data_disparo'),
+    supabase.from('crm_cadences').select('id, nome'),
+  ])
+  if (lt.error) return { lotes: [], reguas: new Map(), leads: [], tarefas: [], error: lt.error.message }
+  const lotes = ((lt.data ?? []) as CrmLote[]).filter(l => statusLote(l) !== 'encerrado')
+  const reguas = new Map(((cd.data ?? []) as { id: string; nome: string }[]).map(c => [c.id, c.nome]))
+  if (lotes.length === 0) return { lotes, reguas, leads: [], tarefas: [], error: null }
+  const ids = lotes.map(l => l.id)
+  const [ld, tk] = await Promise.all([
+    buscarTodos<CrmLead>((de, ate) => supabase.from('crm_leads').select('*').in('lote_id', ids).order('id').range(de, ate)),
+    buscarTodos<CrmTask>((de, ate) => supabase.from('crm_tasks').select('*').in('lote_id', ids).order('id').range(de, ate)),
+  ])
+  return { lotes, reguas, leads: ld.data, tarefas: tk.data, error: ld.error ?? tk.error }
 }

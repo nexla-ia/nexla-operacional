@@ -17,12 +17,12 @@ export interface Guia {
 export const GUIAS: Record<GuiaId, Guia> = {
   'com-painel': {
     titulo: 'Painel',
-    paraQue: 'Ver se a semana está no ritmo da meta, antes que seja tarde para corrigir.',
+    paraQue: 'Bater o olho e saber se a semana e o mês estão no ritmo da meta, e onde o funil trava.',
     passos: [
-      'Compare a meta da semana com o realizado até agora.',
-      'Olhe a aderência: quanto dos toques foi feito no dia certo.',
-      'Veja no funil do mês em qual etapa as pessoas estão parando.',
-      'Confirme as reuniões da semana (D-1 e 2 horas antes).',
+      'Anéis: o marcador mostra onde você deveria estar hoje.',
+      'Mês: a faixa clara é a projeção. Se não passa do traço, ajuste agora.',
+      'Funil: o selo "gargalo" mostra a etapa a atacar.',
+      'Lotes: compare as abordagens antes de criar o próximo lote.',
     ],
     quando: 'Segunda de manhã para planejar e sexta à tarde para revisar.',
   },
@@ -119,6 +119,15 @@ export const DICAS: Record<string, string> = {
   classeA:     'Classe A: empresas com avaliações acima do mínimo escolhido.',
   ritmo:       'A linha branca mostra onde a barra deveria estar hoje para bater a meta na sexta.',
   tarefasGestor: 'Tarefas do gestor feitas ÷ criadas para o dia.',
+  // Painel com gráficos
+  anel:        'O arco é o realizado ÷ meta. O traço branco marca onde deveria estar hoje (dias úteis passados ÷ 5). No ritmo: igual ou acima do esperado; atenção: 70–99%; atrasado: abaixo de 70%.',
+  evolucao:    'Barras: toques feitos em cada dia (cheia) e previstos para o dia (contorno, sem os cancelados). Linha verde: acumulado da semana; tracejada: meta da semana dividida pelos 5 dias úteis.',
+  mesBarra:    'Barra cheia: realizado. Faixa clara: projeção até o fim do mês no ritmo atual. Traço branco: meta do mês. Marcador pequeno: onde deveria estar hoje.',
+  funil:       'Largura proporcional aos abordados. Entre as etapas, a taxa de passagem e a referência. Gargalo: a etapa mais abaixo da referência (com base de pelo menos 5).',
+  porCanal:    'Toques concluídos na semana por canal, sem os pulados e cancelados.',
+  situacao:    'Leads dos lotes ativos: ganho, pediu para parar, agora não (com data para retomar), respondeu ou ainda sem resposta.',
+  lotes:       'Resposta: responderam ÷ abordados. Reunião: chegaram à reunião ÷ responderam. Aderência: toques feitos no dia previsto. O traço é a referência.',
+  tendencia:   'Reuniões marcadas e fechamentos por semana (segunda a domingo). Pontilhado: a meta de cada semana, quando existe.',
 }
 
 /** Tooltip de cada métrica da meta da semana (campo de crm_metas_semana). */

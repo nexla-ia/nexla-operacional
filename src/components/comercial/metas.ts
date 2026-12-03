@@ -157,3 +157,100 @@ export const TAXAS_FUNIL: TaxaFunil[] = [
 export function taxa(num: number, den: number): number | null {
   return den > 0 ? Math.round((num / den) * 100) : null
 }
+
+// ── Ritmo esperado e status (Painel com gráficos) ───────────────────────────
+
+/** Fração da meta da semana que já deveria estar feita: dias úteis passados ÷ 5,
+    contando hoje. Sábado e domingo valem 100%. Semana passada = 1, futura = 0. */
+export function ritmoDaSemana(semana: string, hoje: string): number {
+  const domingo = addDias(semana, 6)
+  if (hoje > domingo) return 1
+  if (hoje < semana) return 0
+  const dow = (new Date(`${hoje}T00:00:00`).getDay() + 6) % 7 // seg = 0 … dom = 6
+  return Math.min(5, dow + 1) / 5
+}
+
+/** Fração do mês que já passou (dias corridos ÷ dias do mês). Mês passado = 1, futuro = 0. */
+export function ritmoDoMes(mes: string, hoje: string): number {
+  const ini = inicioDoMes(mes)
+  if (hoje < ini) return 0
+  if (hoje >= proximoMes(ini)) return 1
+  return Number(hoje.slice(8, 10)) / diasNoMes(ini)
+}
+
+export type StatusRitmo = 'no_ritmo' | 'atencao' | 'atrasado' | 'sem_meta'
+
+export const STATUS_RITMO: Record<StatusRitmo, { label: string; texto: string; stroke: string; fill: string; bg: string }> = {
+  no_ritmo: { label: 'no ritmo', texto: 'text-emerald-300', stroke: 'stroke-emerald-400', fill: 'fill-emerald-400', bg: 'bg-emerald-400' },
+  atencao:  { label: 'atenção',  texto: 'text-amber-300',   stroke: 'stroke-amber-400',   fill: 'fill-amber-400',   bg: 'bg-amber-400' },
+  atrasado: { label: 'atrasado', texto: 'text-rose-300',    stroke: 'stroke-rose-400',    fill: 'fill-rose-400',    bg: 'bg-rose-400' },
+  sem_meta: { label: 'sem meta', texto: 'text-slate-500',   stroke: 'stroke-slate-500',   fill: 'fill-slate-500',   bg: 'bg-slate-500' },
+}
+
+/** Status pelo realizado contra o esperado até hoje (meta × ritmo).
+    ≥ 100% do esperado: no ritmo; 70–99%: atenção; abaixo: atrasado. */
+export function statusRitmo(realizado: number, meta: number, ritmo: number): StatusRitmo {
+  if (!meta) return 'sem_meta'
+  const esperado = meta * ritmo
+  if (esperado <= 0 || realizado >= esperado) return 'no_ritmo'
+  return realizado / esperado >= 0.7 ? 'atencao' : 'atrasado'
+}
+
+/** Status de uma projeção contra a meta (mês): mesma régua de 100% / 70%. */
+export function statusProjecao(projecao: number, meta: number): StatusRitmo {
+  if (!meta) return 'sem_meta'
+  return projecao >= meta ? 'no_ritmo' : projecao / meta >= 0.7 ? 'atencao' : 'atrasado'
+}
+
+/** As seis metas dos anéis do topo do Painel. */
+export const METRICAS_ANEL: CampoMeta[] = ['toques', 'ligacoes', 'respostas', 'reunioes_marcadas', 'fechamentos', 'faturamento_implant']
+
+export interface LeituraMeta {
+  campo:     CampoMeta
+  label:     string
+  moeda:     boolean
+  realizado: number
+  meta:      number
+  esperado:  number
+  status:    StatusRitmo
+}
+
+export function lerMetas(linha: CrmDesempenhoLinha, meta: Record<CampoMeta, number> | null, ritmo: number): LeituraMeta[] {
+  return METRICAS_ANEL.map(campo => {
+    const def = METRICAS_META.find(m => m.campo === campo)!
+    const realizado = def.realizado(linha)
+    const m = meta?.[campo] ?? 0
+    return {
+      campo, label: def.label, moeda: !!def.moeda, realizado, meta: m,
+      esperado: m * ritmo, status: statusRitmo(realizado, m, ritmo),
+    }
+  })
+}
+
+/** Frase do topo: quantas metas estão no ritmo e a mais atrasada contra o esperado. */
+export function resumoDaSemana(leituras: LeituraMeta[], fmt: (v: number, moeda: boolean) => string): string {
+  const comMeta = leituras.filter(l => l.status !== 'sem_meta')
+  if (comMeta.length === 0) return 'Sem meta definida para esta semana: os anéis mostram só o realizado.'
+  const noRitmo = comMeta.filter(l => l.status === 'no_ritmo').length
+  const atrasadas = comMeta.filter(l => l.status !== 'no_ritmo')
+  const base = noRitmo === comMeta.length
+    ? `Semana no ritmo em todas as ${comMeta.length} metas.`
+    : `Semana no ritmo em ${noRitmo} de ${comMeta.length} metas.`
+  if (atrasadas.length === 0) return base
+  const pior = atrasadas.reduce((a, b) => (b.realizado / b.esperado < a.realizado / a.esperado ? b : a))
+  const verbo = pior.status === 'atrasado' ? 'Atrasado' : 'Atenção'
+  return `${base} ${verbo} em ${pior.label.toLowerCase()} (${fmt(pior.realizado, pior.moeda)} de ${fmt(pior.meta, pior.moeda)}, esperado ${fmt(Math.ceil(pior.esperado), pior.moeda)} até hoje).`
+}
+
+/** Etapa do funil mais abaixo da referência (com base mínima). null se nenhuma está abaixo. */
+export function gargaloFunil(l: CrmDesempenhoLinha, baseMinima: number): TaxaFunil['key'] | null {
+  let pior: { key: TaxaFunil['key']; dist: number } | null = null
+  for (const t of TAXAS_FUNIL) {
+    const den = t.den(l)
+    const v = taxa(t.num(l), den)
+    if (v === null || den < baseMinima || v >= t.ref) continue
+    const dist = t.ref - v
+    if (!pior || dist > pior.dist) pior = { key: t.key, dist }
+  }
+  return pior?.key ?? null
+}

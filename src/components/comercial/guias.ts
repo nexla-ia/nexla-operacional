@@ -66,6 +66,7 @@ export const GUIAS: Record<GuiaId, Guia> = {
       'Mensagens: o texto de cada toque da régua, com variáveis como {{nome}} e {{area}}.',
       'Planos: Essencial, Profissional e Completo, com preço e o que inclui.',
       'Régua: os toques e os dias de cada um.',
+      'Materiais: a apresentação, propostas e depoimentos do segmento. Abra na reunião ou use nas mensagens com {{material:chave}}.',
     ],
     quando: 'Na criação de um segmento e quando os números mostrarem que a mensagem precisa mudar.',
     operador: 'Use esta tela como consulta: o playbook ajuda na ligação e na reunião.',

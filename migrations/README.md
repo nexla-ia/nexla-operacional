@@ -21,6 +21,22 @@ supabase db push
 |---|---|
 | `001_initial_schema.sql` | Tabela `profiles`, triggers e RLS |
 
+## 051 — passo manual do Storage (só se o SQL Editor recusar o bloco do bucket)
+
+A `051_comercial_materiais.sql` cria o bucket e as policies do `storage.objects`. Se o SQL Editor
+der erro de permissão no schema `storage`, rode o arquivo até a seção "Storage" e faça o resto no painel:
+
+1. **Storage → New bucket**: nome `comercial-materiais`, **Public bucket desligado**.
+2. Em *Additional configuration*: limite de **50 MB** e tipos permitidos
+   `application/pdf`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`,
+   `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+   `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`,
+   `image/png`, `image/jpeg`, `image/webp`, `video/mp4`.
+3. **Storage → Policies → comercial-materiais**, quatro policies para `authenticated`:
+   - SELECT: `bucket_id = 'comercial-materiais' and public.nexla_is_member()`
+   - INSERT (with check), UPDATE e DELETE: `bucket_id = 'comercial-materiais' and public.nexla_is_admin()`
+4. Nenhuma policy para `anon` e nunca marque o bucket como público: quem não tem login só abre por URL assinada.
+
 ## Convenção de nomes
 
 ```

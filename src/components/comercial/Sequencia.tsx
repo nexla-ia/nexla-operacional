@@ -10,11 +10,13 @@ import { labelD } from './constants'
 import { tarefasDosLeads, type Eu } from './dados'
 import {
   renderizar, variaveisDoLead, variaveisVazias, templatePrincipal, templateAlternativo,
-  templateConfirmacao, waLinkTexto, instagramUrl,
+  templateConfirmacao, waLinkTexto, instagramUrl, rotuloVariavel,
 } from './templates'
 import { concluirToque, responder, agoraNao, pediuParar, type Mudancas } from './resultados'
 import RespondeuModal from './RespondeuModal'
 import { BotaoLigar, PosLigacao } from './Ligacao'
+import { BotaoMateriais } from './Materiais'
+import { useLinksMateriais } from './materiaisApi'
 
 export type TarefaComLead = CrmTask & { lead: CrmLead }
 
@@ -73,13 +75,15 @@ export default function Sequencia({
     return segmentos.find(s => s.id === id) ?? null
   }, [lead, segmentoPadraoId, segmentos])
 
-  const vars = useMemo(
-    () => (lead ? variaveisDoLead({ lead, segmento, vendedor: me?.primeiroNome ?? '' }) : {}),
-    [lead, segmento, me],
-  )
-
   const tpl    = atual ? templatePrincipal(templates, atual) : null
   const alt    = atual ? templateAlternativo(templates, atual) : null
+  // {{material:chave}} vira link assinado de 30 dias, gerado agora (nunca guardado no template)
+  const { links, carregando: gerandoLinks } = useLinksMateriais(segmento?.id, tpl?.corpo, alt?.corpo)
+
+  const vars = useMemo(
+    () => (lead ? variaveisDoLead({ lead, segmento, vendedor: me?.primeiroNome ?? '', materiais: links }) : {}),
+    [lead, segmento, me, links],
+  )
   const usado  = modoAlt && alt ? alt : tpl
   const ehInstrucao = !!usado && !usado.corpo.trim()
   // Tarefa do gestor IA: a descrição é o motivo (aparece à parte), não a mensagem
@@ -87,7 +91,7 @@ export default function Sequencia({
   const mensagemBase = usado && !ehInstrucao ? renderizar(usado.corpo, vars) : (doGestor ? '' : atual?.descricao ?? '')
   const chave  = atual ? `${atual.id}${modoAlt ? ':alt' : ''}` : ''
   const mensagem = editado[chave] ?? mensagemBase
-  const vazias = usado ? variaveisVazias(usado.corpo, vars) : []
+  const vazias = (usado ? variaveisVazias(usado.corpo, vars) : []).filter(v => !(gerandoLinks && v.startsWith('material:')))
   const canal  = canalOf(modoAlt && alt ? alt.canal : atual?.canal)
   const tel    = soDigitos(lead?.telefone)
   const insta  = instagramUrl(lead?.instagram)
@@ -300,9 +304,10 @@ export default function Sequencia({
                     onChange={e => setEditado(cur => ({ ...cur, [chave]: e.target.value }))}
                     placeholder="Sem mensagem pronta para este toque — escreva aqui."
                     className="w-full px-4 py-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] text-white text-sm leading-relaxed placeholder-slate-600 focus:outline-none focus:border-indigo-500/40 resize-y" />
+                  {gerandoLinks && <p className="mt-1.5 text-slate-500 text-[11px]">Gerando o link do material…</p>}
                   {vazias.length > 0 && (
                     <p className="mt-1.5 text-amber-300 text-[11px] flex items-center gap-1.5">
-                      <AlertTriangle className="w-3 h-3" /> Sem {vazias.map(v => v.replace('_', ' ')).join(', ')} para este lead — confira o texto antes de enviar.
+                      <AlertTriangle className="w-3 h-3" /> Sem {vazias.map(rotuloVariavel).join(', ')} para este lead — confira o texto antes de enviar.
                     </p>
                   )}
                 </div>
@@ -333,6 +338,8 @@ export default function Sequencia({
                     <Instagram className="w-3.5 h-3.5" /> Abrir Instagram
                   </a>
                 )}
+                <BotaoMateriais segmentoId={segmento?.id} leadId={lead.id} autor={ctx.autor}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-fuchsia-500/15 ring-1 ring-fuchsia-500/30 text-fuchsia-200 text-xs font-semibold hover:bg-fuchsia-500/25 transition-colors" />
                 {!tel && <span className="text-slate-500 text-[11px] self-center">Lead sem telefone</span>}
               </div>
 

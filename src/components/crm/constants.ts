@@ -1,6 +1,6 @@
 import {
   StickyNote, PhoneCall, MessageCircle, Mail, Users, FileText,
-  ArrowRightLeft, CheckSquare, Trophy, XCircle, Instagram, MapPin, Reply, type LucideIcon,
+  ArrowRightLeft, CheckSquare, Trophy, XCircle, Instagram, MapPin, Reply, Paperclip, type LucideIcon,
 } from 'lucide-react'
 import type { CrmInteractionType, CrmCanal, CrmInteraction } from '../../lib/types'
 
@@ -48,6 +48,7 @@ export const INTERACTION_META: Record<CrmInteractionType, { label: string; Icon:
   perdido:  { label: 'Perdido',    Icon: XCircle,        tone: 'bg-red-500/15 text-red-300 ring-red-500/25',            dot: 'bg-red-500'     },
   visita:   { label: 'Visita',     Icon: MapPin,         tone: 'bg-orange-500/15 text-orange-300 ring-orange-500/25',   dot: 'bg-orange-500'  },
   resposta: { label: 'Resposta',   Icon: Reply,          tone: 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/25',         dot: 'bg-cyan-500'    },
+  material: { label: 'Material',   Icon: Paperclip,      tone: 'bg-fuchsia-500/15 text-fuchsia-300 ring-fuchsia-500/25', dot: 'bg-fuchsia-500' },
 }
 
 /** Interações que o vendedor registra manualmente no painel do lead. */

@@ -25,9 +25,11 @@ export interface ContextoMensagem {
   vendedor:  string
   dia?:      string
   hora?:     string
+  /** Links dos materiais do segmento, já assinados: { 'material:apresentacao': 'https://…' } (ver materiaisApi.ts). */
+  materiais?: Record<string, string>
 }
 
-export function variaveisDoLead({ lead, segmento, vendedor, dia, hora }: ContextoMensagem): Record<string, string> {
+export function variaveisDoLead({ lead, segmento, vendedor, dia, hora, materiais }: ContextoMensagem): Record<string, string> {
   const sep = separarTratamento(lead.nome || '')
   return {
     tratamento:    (lead.tratamento || sep.tratamento || '').trim(),
@@ -40,10 +42,25 @@ export function variaveisDoLead({ lead, segmento, vendedor, dia, hora }: Context
     vendedor:      vendedor.trim(),
     dia:           dia ?? '',
     hora:          hora ?? '',
+    ...materiais,
   }
 }
 
-const RE_VAR = /\{\{\s*([a-z_]+)\s*\}\}/gi
+/** {{nome}}, {{demo_url}} e {{material:apresentacao}}. */
+const RE_VAR = /\{\{\s*([a-z_]+(?::[a-z0-9_]+)?)\s*\}\}/gi
+const RE_MATERIAL = /\{\{\s*material:([a-z0-9_]+)\s*\}\}/gi
+
+/** Chaves de material citadas nos textos: "{{material:apresentacao}}" → ['apresentacao']. */
+export function chavesDeMaterial(...textos: (string | null | undefined)[]): string[] {
+  const out = new Set<string>()
+  for (const t of textos) for (const m of (t ?? '').matchAll(RE_MATERIAL)) out.add(m[1].toLowerCase())
+  return [...out].sort()
+}
+
+/** Nome da variável para o aviso amarelo: "material:apresentacao" → "material: apresentacao". */
+export function rotuloVariavel(v: string): string {
+  return v.startsWith('material:') ? `material: ${v.slice(9)}` : v.replace(/_/g, ' ')
+}
 
 /** Troca as variáveis e limpa o que sobrar de variável vazia
     ("Bom dia,  Ana!" → "Bom dia, Ana!"; "Bom dia, !" → "Bom dia!"). */

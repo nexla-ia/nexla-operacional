@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Shapes, Plus, Trash2, Loader2, Save, BookOpen, MessageSquareText, Wallet, Repeat, Eye, Lock, Settings2, AlertTriangle,
+  Shapes, Plus, Trash2, Loader2, Save, BookOpen, MessageSquareText, Wallet, Repeat, Eye, Lock, Settings2, AlertTriangle, Paperclip,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { maskBRL, parseBRL, numToMask } from '../../lib/utils'
 import type {
   CrmSegment, CrmPlano, CrmTemplate, CrmCadence, CrmCadenceStep, CrmLead, CrmDor, CrmObjecao, CrmCanal,
+  CrmProfile, CrmSegmentMaterial,
 } from '../../lib/types'
 import { STAGE_COLORS, canalOf, canaisDisponiveis, fmtBRL, addDias } from '../crm/constants'
 import CadenciaModal from '../crm/CadenciaModal'
@@ -13,9 +14,11 @@ import { VARIAVEIS, labelD } from './constants'
 import { buscarTodos, carregarEu, comercialDisponivel, diaSemana, proximaTerca, type Eu } from './dados'
 import { renderizar, variaveisDoLead } from './templates'
 import { GUIAS, useGuia } from './guias'
+import { MateriaisDoSegmento } from './Materiais'
+import { materiaisDisponivel } from './materiaisApi'
 import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela, inputCls, selectCls, rotuloCls } from './ui'
 
-type Aba = 'playbook' | 'mensagens' | 'planos' | 'regua'
+type Aba = 'playbook' | 'mensagens' | 'planos' | 'regua' | 'materiais'
 
 type LeadExemplo = Pick<CrmLead, 'nome' | 'empresa' | 'tratamento' | 'area_atuacao' | 'cidade'>
 
@@ -42,6 +45,9 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
   const [cadences, setCadences]   = useState<CrmCadence[]>([])
   const [passos, setPassos]       = useState<CrmCadenceStep[]>([])
   const [leadsPorSeg, setLeadsPorSeg] = useState<Record<string, number>>({})
+  const [profiles, setProfiles]   = useState<CrmProfile[]>([])
+  const [materiais, setMateriais] = useState<CrmSegmentMaterial[]>([])
+  const [materiaisOk, setMateriaisOk] = useState(false)
   const [selId, setSelId]         = useState<string | null>(null)
   const [aba, setAba]             = useState<Aba>('playbook')
   const [editandoRegua, setEditandoRegua] = useState(false)
@@ -53,7 +59,7 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
     setPendente(false)
     setTemplatesOk(ok.templates)
     setLotesOk(ok.lotes)
-    const [{ me: eu }, sg, pl, tp, cd, st, ld] = await Promise.all([
+    const [{ me: eu, profiles: pf }, sg, pl, tp, cd, st, ld, mt] = await Promise.all([
       carregarEu(),
       supabase.from('crm_segments').select('*').order('nome'),
       supabase.from('crm_planos').select('*').order('posicao'),
@@ -62,8 +68,15 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
       supabase.from('crm_cadence_steps').select('*').order('posicao'),
       buscarTodos<{ segmento_id: string }>((de, ate) => supabase.from('crm_leads').select('segmento_id')
         .not('segmento_id', 'is', null).order('id').range(de, ate)),
+      // Sem a 051 a aba Materiais mostra "Configuração pendente"; o resto segue normal
+      materiaisDisponivel().then(async okM => okM
+        ? { ok: true, data: (await supabase.from('crm_segment_materials').select('*').order('titulo')).data ?? [] }
+        : { ok: false, data: [] }),
     ])
     setMe(eu)
+    setProfiles(pf)
+    setMateriaisOk(mt.ok)
+    setMateriais(mt.data as CrmSegmentMaterial[])
     const segs = (sg.data ?? []) as CrmSegment[]
     setSegmentos(segs)
     setPlanos((pl.data ?? []) as CrmPlano[])
@@ -125,12 +138,13 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
     { id: 'mensagens', label: 'Mensagens', Icon: MessageSquareText },
     { id: 'planos',    label: 'Planos',    Icon: Wallet },
     { id: 'regua',     label: 'Régua',     Icon: Repeat },
+    { id: 'materiais', label: 'Materiais', Icon: Paperclip },
   ]
 
   return (
     <div className="flex flex-col gap-4 max-w-6xl mx-auto">
       <ErroBanner erro={erro} onClose={() => setErro('')} />
-      <Cabecalho Icon={Shapes} titulo="Segmentos" subtitulo="Nichos de prospecção: playbook, mensagens prontas, planos e régua"
+      <Cabecalho Icon={Shapes} titulo="Segmentos" subtitulo="Nichos de prospecção: playbook, mensagens prontas, planos, régua e materiais"
         guia={guia}
         selo={isAdmin ? (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/10 ring-1 ring-indigo-500/25 text-indigo-200 text-[10px] font-medium">
@@ -194,6 +208,7 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
                   <Mensagens seg={sel} isAdmin={isAdmin} me={me}
                     passos={passos.filter(p => p.cadence_id === sel.cadence_id)}
                     templates={templates.filter(t => t.segmento_id === sel.id)}
+                    materiais={materiais.filter(m => m.segmento_id === sel.id && !m.arquivado)}
                     onChange={setTemplates} onErro={setErro} />
                 ) : <MigrationPendente arquivos={['046_comercial_templates.sql']} onRetry={carregar} />
               )}
@@ -206,6 +221,12 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
                   cadencia={cadences.find(c => c.id === sel.cadence_id) ?? null}
                   passos={passos.filter(p => p.cadence_id === sel.cadence_id)}
                   onEditar={() => setEditandoRegua(true)} />
+              )}
+              {aba === 'materiais' && (
+                <MateriaisDoSegmento seg={sel} isAdmin={isAdmin} ok={materiaisOk}
+                  materiais={materiais.filter(m => m.segmento_id === sel.id)}
+                  templates={templates.filter(t => t.segmento_id === sel.id)}
+                  profiles={profiles} onChange={setMateriais} onRetry={carregar} />
               )}
             </div>
           )}
@@ -388,9 +409,11 @@ function Playbook({ seg, isAdmin, onSalvar }: {
 
 // ── Mensagens ─────────────────────────────────────────────────────────────────
 
-function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
+function Mensagens({ seg, isAdmin, me, passos, templates, materiais, onChange, onErro }: {
   seg: CrmSegment; isAdmin: boolean; me: Eu | null
   passos: CrmCadenceStep[]; templates: CrmTemplate[]
+  /** Materiais ativos do segmento: viram variáveis {{material:chave}}. */
+  materiais: CrmSegmentMaterial[]
   onChange: React.Dispatch<React.SetStateAction<CrmTemplate[]>>; onErro: (e: string) => void
 }) {
   const [exemplo, setExemplo] = useState<LeadExemplo>(LEAD_EXEMPLO)
@@ -414,9 +437,14 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
 
   const focar = (fn: Inserir) => { inserir.current = fn; setComAlvo(true) }
 
+  const comChave = materiais.filter(m => m.chave)
+  // Na prévia o material aparece pelo nome: o link de verdade só é gerado ao copiar a mensagem
   const vars = useMemo(
-    () => variaveisDoLead({ lead: exemplo, segmento: seg, vendedor: me?.primeiroNome ?? 'Vendedor', dia: '12/12', hora: '09:00' }),
-    [exemplo, seg, me],
+    () => variaveisDoLead({
+      lead: exemplo, segmento: seg, vendedor: me?.primeiroNome ?? 'Vendedor', dia: '12/12', hora: '09:00',
+      materiais: Object.fromEntries(materiais.filter(m => m.chave).map(m => [`material:${m.chave}`, `[link: ${m.titulo}]`])),
+    }),
+    [exemplo, seg, me, materiais],
   )
   const ordenados = [...passos].sort((a, b) => a.dia_offset - b.dia_offset || a.posicao - b.posicao)
   const avulsos = templates.filter(t => !t.step_id || !passos.some(p => p.id === t.step_id))
@@ -518,6 +546,16 @@ function Mensagens({ seg, isAdmin, me, passos, templates, onChange, onErro }: {
                 className="block w-full text-left px-1.5 py-1 rounded-lg enabled:hover:bg-indigo-500/10 disabled:cursor-default transition-colors">
                 <code className="text-indigo-300 text-[11px]">{`{{${v.chave}}}`}</code>
                 <span className="block text-slate-500 text-[10px] leading-snug">{v.descricao}</span>
+              </button>
+            ))}
+            {comChave.length > 0 && <p className="pt-2 text-[9px] font-mono uppercase tracking-[0.18em] text-fuchsia-300/70">Materiais</p>}
+            {comChave.map(m => (
+              <button key={m.id} type="button" disabled={!isAdmin || !comAlvo}
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => inserir.current?.(`{{material:${m.chave}}}`)}
+                className="block w-full text-left px-1.5 py-1 rounded-lg enabled:hover:bg-fuchsia-500/10 disabled:cursor-default transition-colors">
+                <code className="text-fuchsia-300 text-[11px] break-all">{`{{material:${m.chave}}}`}</code>
+                <span className="block text-slate-500 text-[10px] leading-snug">Link de 30 dias para {m.titulo}</span>
               </button>
             ))}
           </div>

@@ -152,6 +152,30 @@ export type CrmInteractionType =
   | 'nota' | 'ligacao' | 'whatsapp' | 'email' | 'reuniao'
   | 'proposta' | 'etapa' | 'tarefa' | 'ganho' | 'perdido'
   | 'visita' | 'resposta'
+  | 'material'   // link de material do segmento enviado (migration 051)
+
+/** Material de venda do segmento (migration 051). */
+export type CrmMaterialTipo = 'pdf' | 'apresentacao' | 'video' | 'imagem' | 'planilha' | 'link' | 'outro'
+
+export interface CrmSegmentMaterial {
+  id:            string
+  user_id:       string | null
+  segmento_id:   string
+  titulo:        string
+  descricao:     string | null
+  tipo:          CrmMaterialTipo
+  /** Apelido usado nos templates: {{material:<chave>}} */
+  chave:         string | null
+  storage_path:  string | null
+  url_externa:   string | null
+  nome_arquivo:  string | null
+  mime:          string | null
+  tamanho_bytes: number | null
+  principal:     boolean
+  arquivado:     boolean
+  created_at:    string
+  updated_at:    string
+}
 
 export interface CrmInteraction {
   id: string

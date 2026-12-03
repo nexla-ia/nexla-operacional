@@ -23,6 +23,7 @@ import ReunioesDoLead from './ReunioesDoLead'
 import Sequencia, { type TarefaComLead } from './Sequencia'
 import ToqueDoLote, { type Ancora } from './ToqueDoLote'
 import { BotaoLigar } from './Ligacao'
+import { useLinksMateriais } from './materiaisApi'
 import { Numero, ErroBanner, inputCls } from './ui'
 
 const ETIQUETA_DECISOR = 'descobrir-decisor'
@@ -260,13 +261,18 @@ export default function LoteDetalhe({
 
   // ── Ações da linha ────────────────────────────────────────────────────────
 
+  // Links dos {{material:chave}} do segmento do lote, gerados uma vez para o botão de WhatsApp de cada linha
+  const { links: linksMateriais } = useLinksMateriais(lote.segmento_id, ...templates.map(t => t.corpo))
+
   /** Mensagem do próximo toque de WhatsApp pendente, já com as variáveis trocadas. */
   function mensagemWhats(l: CrmLead): string {
     const pend = pendentes.get(l.id) ?? []
     const alvo = pend.find(t => t.canal === 'whatsapp')
     const tpl = alvo ? templatePrincipal(templates, alvo) : null
     if (!tpl || !tpl.corpo.trim()) return ''
-    return renderizar(tpl.corpo, variaveisDoLead({ lead: l, segmento: segDoLead(l), vendedor: me?.primeiroNome ?? '' }))
+    const seg = segDoLead(l)
+    const materiais = seg?.id === lote.segmento_id ? linksMateriais : undefined
+    return renderizar(tpl.corpo, variaveisDoLead({ lead: l, segmento: seg, vendedor: me?.primeiroNome ?? '', materiais }))
   }
 
   const toqueAberto = toque ? tarefas.find(t => t.id === toque.id) ?? null : null

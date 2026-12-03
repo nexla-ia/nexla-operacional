@@ -12,11 +12,12 @@ import { labelD } from './constants'
 import { diaSemana, type Eu } from './dados'
 import {
   renderizar, variaveisDoLead, variaveisVazias, templatePrincipal, templateAlternativo,
-  templateConfirmacao, waLinkTexto, instagramUrl,
+  templateConfirmacao, waLinkTexto, instagramUrl, rotuloVariavel,
 } from './templates'
 import { concluirToque, responder, agoraNao, pediuParar, desfazerToque, podeDesfazer, type Mudancas } from './resultados'
 import RespondeuModal from './RespondeuModal'
 import { BotaoLigar, PosLigacao } from './Ligacao'
+import { useLinksMateriais } from './materiaisApi'
 
 export interface Ancora { top: number; left: number; bottom: number; width: number }
 
@@ -64,13 +65,14 @@ export default function ToqueDoLote({ task, lead, ancora, templates, segmento, s
   const ctx    = { stages, autor }
   const hoje   = hojeISO()
   const canal  = canalOf(task.canal)
-  const vars   = useMemo(() => variaveisDoLead({ lead, segmento, vendedor: me?.primeiroNome ?? '' }), [lead, segmento, me])
   const tpl    = templatePrincipal(templates, task)
   const alt    = templateAlternativo(templates, task)
+  const { links, carregando: gerandoLinks } = useLinksMateriais(segmento?.id ?? lead.segmento_id, tpl?.corpo, alt?.corpo)
+  const vars   = useMemo(() => variaveisDoLead({ lead, segmento, vendedor: me?.primeiroNome ?? '', materiais: links }), [lead, segmento, me, links])
   const ehInstrucao = !!tpl && !tpl.corpo.trim()
   const mensagemBase = tpl && !ehInstrucao ? renderizar(tpl.corpo, vars) : (task.descricao ?? '')
   const mensagem = editado ?? mensagemBase
-  const vazias = tpl ? variaveisVazias(tpl.corpo, vars) : []
+  const vazias = (tpl ? variaveisVazias(tpl.corpo, vars) : []).filter(v => !(gerandoLinks && v.startsWith('material:')))
   const textoPlanoB = alt?.corpo.trim() ? renderizar(alt.corpo, vars) : ''
   const tel    = soDigitos(lead.telefone)
   const insta  = instagramUrl(lead.instagram)
@@ -232,7 +234,7 @@ export default function ToqueDoLote({ task, lead, ancora, templates, segmento, s
                     className="w-full px-3 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-white text-xs leading-relaxed placeholder-slate-600 focus:outline-none focus:border-indigo-500/40 resize-y" />
                   {vazias.length > 0 && (
                     <p className="mt-1 text-amber-300 text-[11px] flex items-center gap-1.5">
-                      <AlertTriangle className="w-3 h-3 shrink-0" /> Sem {vazias.map(v => v.replace('_', ' ')).join(', ')} para este lead: confira o texto antes de enviar.
+                      <AlertTriangle className="w-3 h-3 shrink-0" /> Sem {vazias.map(rotuloVariavel).join(', ')} para este lead: confira o texto antes de enviar.
                     </p>
                   )}
                 </div>

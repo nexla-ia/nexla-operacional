@@ -17,6 +17,7 @@ import {
 import { CLASSES, TRATAMENTOS, FONTES_LEAD } from '../comercial/constants'
 import { instagramUrl } from '../comercial/templates'
 import { BotaoLigar } from '../comercial/Ligacao'
+import { BotaoMateriais } from '../comercial/Materiais'
 
 const inputCls = `w-full px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs
   placeholder-slate-500 focus:outline-none focus:border-indigo-500/40 transition-colors`
@@ -237,6 +238,10 @@ export default function LeadPanel({
                 className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold bg-pink-500/10 text-pink-300 ring-1 ring-pink-500/20 hover:bg-pink-500/20 transition-colors">
                 <Instagram className="w-3.5 h-3.5" /> Instagram
               </a>
+            )}
+            {comercialOk && (
+              <BotaoMateriais segmentoId={lead.segmento_id} leadId={lead.id} autor={me?.nome ?? null} onRegistrado={carregar}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-semibold bg-fuchsia-500/10 text-fuchsia-300 ring-1 ring-fuchsia-500/20 hover:bg-fuchsia-500/20 transition-colors" />
             )}
           </div>
 

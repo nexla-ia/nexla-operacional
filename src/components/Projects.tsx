@@ -102,10 +102,10 @@ function ProjectModal({ initial, clients, onSave, onClose, editing }: ModalProps
   const labelCls = 'block text-xs font-medium text-slate-300 mb-1.5'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-2xl bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
+      <div className="relative my-auto w-full max-w-2xl bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
 
         {/* Header */}
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07]">
@@ -499,7 +499,7 @@ export default function Projects({ onProjectCreated, pendingClient, onPendingCli
   return (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-white font-bold text-xl">Projetos</h1>
           <p className="text-slate-300 text-sm mt-0.5">

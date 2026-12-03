@@ -55,9 +55,9 @@ function ExpenseModal({ initial, editing, tipo, onSave, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
 
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07]">
           <div className="flex items-center gap-3">
@@ -302,7 +302,7 @@ export default function Despesas() {
   return (
     <>
       {/* ── Header ── */}
-      <div className="flex items-center justify-between mb-6 animate-stagger-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 animate-stagger-1">
         <div>
           <h1 className="text-white font-extrabold text-xl tracking-tight">Despesas</h1>
           <p className="text-slate-400 text-xs mt-0.5 font-medium">
@@ -317,7 +317,7 @@ export default function Despesas() {
 
       {/* ── Cards seletores ── */}
       {!loading && (
-        <div className="grid grid-cols-3 gap-3 mb-5 animate-stagger-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 animate-stagger-2">
 
           {/* Todos */}
           <button onClick={() => setTab('todos')}
@@ -502,7 +502,7 @@ export default function Despesas() {
             const isPaga = i.tipo === 'fixa' ? fixasPagasMes.has(i.id) : i.pago
             return (
             <div key={i.id}
-              className={`group relative flex items-center gap-4 px-5 py-4 transition-all duration-150 hover:bg-white/[0.03]
+              className={`group relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-4 transition-all duration-150 hover:bg-white/[0.03]
                 ${idx < filtered.length - 1 ? 'border-b border-white/[0.04]' : ''}`}>
 
               {/* Accent lateral */}
@@ -520,7 +520,7 @@ export default function Despesas() {
               </div>
 
               {/* Info */}
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-[160px]">
                 <p className="text-slate-100 text-sm font-semibold truncate leading-snug">{i.descricao}</p>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   {i.categoria && (
@@ -541,7 +541,7 @@ export default function Despesas() {
               </div>
 
               {/* Valor */}
-              <p className={`font-extrabold text-sm shrink-0 font-numeric tabular-nums
+              <p className={`font-extrabold text-sm shrink-0 font-numeric tabular-nums ml-auto
                 ${isPaga ? 'text-slate-500 line-through' : i.tipo === 'fixa' ? 'text-violet-300' : 'text-red-300'}`}>
                 R$ {i.valor}
               </p>

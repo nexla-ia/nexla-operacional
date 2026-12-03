@@ -176,10 +176,10 @@ export default function Segmentos({ role }: { role: 'admin' | 'operator' }) {
               <CabecalhoSegmento key={sel.id} seg={sel} cadences={cadences} isAdmin={isAdmin}
                 onSalvar={c => salvarSegmento(sel.id, c)} onExcluir={() => excluirSegmento(sel)} />
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] w-fit">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] w-fit max-w-full overflow-x-auto">
                 {ABAS.map(a => (
                   <button key={a.id} onClick={() => setAba(a.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap
                       ${aba === a.id ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}>
                     <a.Icon className="w-3.5 h-3.5" /> {a.label}
                   </button>

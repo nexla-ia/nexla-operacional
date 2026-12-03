@@ -106,10 +106,10 @@ export default function ReuniaoCard({ reuniao, lead, ctx, mensagemConfirmacao, o
 
       {modo === 'remarcar' && (
         <div className="space-y-2">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <input type="date" className={inputCls} value={novaData} min={hojeISO()} onChange={e => setNovaData(e.target.value)} />
             <input type="time" className={inputCls} value={novaHora} onChange={e => setNovaHora(e.target.value)} />
-            <select className={selectCls} value={formato} onChange={e => setFormato(e.target.value as CrmReuniaoFormato)}>
+            <select className={`${selectCls} col-span-2 sm:col-span-1`} value={formato} onChange={e => setFormato(e.target.value as CrmReuniaoFormato)}>
               {FORMATOS.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
             </select>
           </div>

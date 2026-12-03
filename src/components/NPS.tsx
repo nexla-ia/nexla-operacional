@@ -115,9 +115,9 @@ function NpsModal({ initial, editing, clients, onSave, onClose }: {
                          'text-rose-300'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
-      <div className="relative w-full max-w-2xl bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-2xl bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
 
         <div className="flex items-center justify-between px-8 py-6 border-b border-white/[0.05]">
           <div>
@@ -405,10 +405,10 @@ export default function NPS() {
       )}
 
       {/* Hero NPS */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-white/[0.06] border border-white/[0.06] rounded-3xl overflow-hidden mb-12">
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-px bg-white/[0.06] border border-white/[0.06] rounded-3xl overflow-hidden mb-12">
 
         {/* Score gigante */}
-        <div className="lg:col-span-7 bg-[#0a0c11] p-10 sm:p-12 relative overflow-hidden">
+        <div className="xl:col-span-7 bg-[#0a0c11] p-6 sm:p-10 xl:p-12 relative overflow-hidden">
           <div className={`absolute -top-32 -right-24 w-[420px] h-[420px] rounded-full blur-3xl pointer-events-none
             ${classif.tone === 'emerald' ? 'bg-emerald-500/[0.08]' :
               classif.tone === 'amber'   ? 'bg-amber-500/[0.06]'  :
@@ -471,7 +471,7 @@ export default function NPS() {
         </div>
 
         {/* KPIs distribuição */}
-        <div className="lg:col-span-5 bg-[#0a0c11] grid grid-cols-2 grid-rows-2 gap-px bg-white/[0.06]">
+        <div className="xl:col-span-5 bg-[#0a0c11] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-2 sm:grid-rows-2 lg:grid-rows-1 xl:grid-rows-2 gap-px bg-white/[0.06]">
           <KpiNps kicker="Promotores" sub="9 a 10"  count={promotores} pct={pctPromotores} tone="emerald" />
           <KpiNps kicker="Detratores" sub="0 a 6"   count={detratores} pct={pctDetratores} tone="rose" />
           <KpiNps kicker="Neutros"    sub="7 a 8"   count={neutros}    pct={pctNeutros}    tone="slate" />
@@ -481,7 +481,7 @@ export default function NPS() {
 
       {/* Distribuição em barra empilhada */}
       {total > 0 && (
-        <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-8 sm:p-10 mb-12">
+        <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-5 sm:p-8 lg:p-10 mb-12">
           <div className="flex items-baseline justify-between mb-6 flex-wrap gap-3">
             <div>
               <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-slate-300/70">
@@ -501,7 +501,7 @@ export default function NPS() {
             <div className="h-full bg-emerald-500" style={{ width: `${pctPromotores}%` }} />
           </div>
 
-          <div className="grid grid-cols-3 gap-6 mt-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mt-5">
             <DistRow label="Detratores" pct={pctDetratores} count={detratores} tone="rose" />
             <DistRow label="Neutros"    pct={pctNeutros}    count={neutros}    tone="slate" />
             <DistRow label="Promotores" pct={pctPromotores} count={promotores} tone="emerald" />
@@ -663,7 +663,7 @@ function HistoricoNps({ historico }: { historico: { label: string; nps: number; 
   const yZero = yOf(0)
 
   return (
-    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-8 sm:p-10 mb-12">
+    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-5 sm:p-8 lg:p-10 mb-12">
       <div className="flex items-end justify-between flex-wrap gap-4 mb-6">
         <div>
           <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-slate-300/70">
@@ -674,7 +674,7 @@ function HistoricoNps({ historico }: { historico: { label: string; nps: number; 
             Como <span className="italic text-slate-300/80" style={{ fontVariationSettings: '"opsz" 96, "SOFT" 80' }}>evoluímos</span>
           </h3>
         </div>
-        <div className="flex items-center gap-5 text-[11px] text-slate-300 font-mono uppercase tracking-wider">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-300 font-mono uppercase tracking-wider">
           <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-emerald-400/70" />positivo</span>
           <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-rose-400/70" />negativo</span>
         </div>

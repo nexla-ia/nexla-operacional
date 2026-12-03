@@ -335,7 +335,7 @@ export default function Dashboard() {
 
       {/* ── Sidebar ── */}
       <aside className={`
-        fixed lg:static inset-y-0 left-0 z-30 flex flex-col w-60 shrink-0
+        fixed lg:static inset-y-0 left-0 z-30 lg:z-auto flex flex-col w-60 shrink-0
         bg-[#080a0f]/95 backdrop-blur-2xl border-r border-white/[0.05]
         transition-transform duration-300 ease-in-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
@@ -446,14 +446,14 @@ export default function Dashboard() {
 
       {/* ── Main ── */}
       <div className="flex flex-col flex-1 min-w-0">
-        <header className="flex items-center gap-3 px-6 py-3.5 border-b border-white/[0.05] shrink-0 bg-[#080a0f]/60 backdrop-blur-sm">
+        <header className="flex items-center gap-3 px-4 sm:px-6 py-3.5 border-b border-white/[0.05] shrink-0 bg-[#080a0f]/60 backdrop-blur-sm">
           <button onClick={() => setSidebarOpen(true)} className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors lg:hidden">
             <Menu className="w-5 h-5" />
           </button>
-          <h2 className="text-white font-semibold text-sm tracking-tight">{SECTION_LABELS[section] ?? 'Dashboard'}</h2>
+          <h2 className="text-white font-semibold text-sm tracking-tight truncate">{SECTION_LABELS[section] ?? 'Dashboard'}</h2>
         </header>
 
-        <main className="flex-1 overflow-auto p-6 relative">
+        <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 relative">
           <div className="pointer-events-none fixed -top-32 -right-32 w-[600px] h-[600px] bg-indigo-800 rounded-full mix-blend-screen filter blur-[160px] opacity-8" />
           <div className="pointer-events-none fixed bottom-0 left-1/3 w-[500px] h-[500px] bg-violet-800 rounded-full mix-blend-screen filter blur-[160px] opacity-8" />
           <div className="pointer-events-none fixed inset-0 opacity-[0.018]"

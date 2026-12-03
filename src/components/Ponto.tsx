@@ -349,7 +349,7 @@ export default function Ponto() {
     <div className="max-w-4xl mx-auto space-y-5">
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between animate-stagger-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 animate-stagger-1">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-600 mb-1">
             {DIAS_FULL[now.getDay()]}
@@ -741,7 +741,7 @@ export default function Ponto() {
           </div>
 
           {/* Month totals */}
-          <div className="grid grid-cols-3 gap-4 animate-stagger-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-stagger-3">
             {[
               { label: 'Horas trabalhadas', value: fmtHoras(monthWorked),        cls: 'text-white' },
               { label: 'Meta do mês',       value: `${workdays * 8}h`,           cls: 'text-slate-400' },

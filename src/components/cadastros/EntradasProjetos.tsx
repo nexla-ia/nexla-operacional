@@ -34,9 +34,9 @@ function EntradaModal({ initial, editing, onSave, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-emerald-500/15 ring-1 ring-emerald-500/25 flex items-center justify-center"><ArrowDownCircle className="w-4 h-4 text-emerald-400" /></div>
@@ -130,7 +130,7 @@ export default function EntradasProjetos() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-white font-bold text-xl">Entradas de Projetos</h1>
           <p className="text-slate-300 text-sm mt-0.5">{loading ? 'Carregando…' : `Recebido: R$ ${numToMask(totalRecebido)} · Pendente: R$ ${numToMask(totalPendente)}`}</p>
@@ -150,15 +150,15 @@ export default function EntradasProjetos() {
       ) : (
         <div className="space-y-2">
           {items.map(i => (
-            <div key={i.id} className="group flex items-center gap-4 px-5 py-4 rounded-2xl bg-slate-900/70 border border-white/[0.07] hover:border-white/[0.13] transition-all">
+            <div key={i.id} className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-4 rounded-2xl bg-slate-900/70 border border-white/[0.07] hover:border-white/[0.13] transition-all">
               <button onClick={() => toggleStatus(i)} className="shrink-0">
                 {i.status === 'recebido' ? <CheckCircle className="w-5 h-5 text-emerald-400" /> : <Clock className="w-5 h-5 text-amber-400" />}
               </button>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-[180px]">
                 <p className="text-white text-sm font-medium truncate">{i.nome_projeto}</p>
                 <p className="text-slate-300 text-xs mt-0.5">{i.descricao || '—'}{i.data && ` · ${formatDate(i.data)}`}</p>
               </div>
-              <p className={`font-semibold text-sm shrink-0 ${i.status === 'recebido' ? 'text-emerald-400' : 'text-amber-400'}`}>R$ {i.valor}</p>
+              <p className={`font-semibold text-sm shrink-0 ml-auto ${i.status === 'recebido' ? 'text-emerald-400' : 'text-amber-400'}`}>R$ {i.valor}</p>
               <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                 <button onClick={() => { const { id, ...r } = i; setInitial(r); setEditId(id); setModal(true) }} className="p-1.5 rounded-lg text-slate-300 hover:text-indigo-300 hover:bg-indigo-500/10 transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
                 <button onClick={() => del(i.id)} className="p-1.5 rounded-lg text-slate-300 hover:text-red-400 hover:bg-red-500/10 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>

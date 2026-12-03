@@ -412,10 +412,10 @@ export default function FluxoCaixa() {
       )}
 
       {/* Hero saldo + KPIs */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-px bg-white/[0.06] border border-white/[0.06] rounded-3xl overflow-hidden mb-12">
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-px bg-white/[0.06] border border-white/[0.06] rounded-3xl overflow-hidden mb-12">
 
         {/* Saldo em caixa */}
-        <div className="lg:col-span-7 bg-[#0a0c11] p-10 sm:p-12 relative overflow-hidden">
+        <div className="xl:col-span-7 bg-[#0a0c11] p-6 sm:p-10 xl:p-12 relative overflow-hidden [container-type:inline-size]">
           <div className={`absolute -top-32 -right-24 w-[420px] h-[420px] rounded-full blur-3xl pointer-events-none
             ${positivo ? 'bg-emerald-500/[0.08]' : 'bg-rose-500/[0.08]'}`} />
 
@@ -440,7 +440,7 @@ export default function FluxoCaixa() {
             <span className={`font-display tracking-tight leading-none ${positivo ? 'text-white' : 'text-rose-50'}`}
                   style={{
                     fontVariationSettings: '"opsz" 144, "SOFT" 30',
-                    fontSize: 'clamp(56px, 8vw, 104px)',
+                    fontSize: 'clamp(36px, 12cqw, 104px)',
                     fontWeight: 400,
                   }}>
               {numToMask(Math.abs(saldoCaixa))}
@@ -483,7 +483,7 @@ export default function FluxoCaixa() {
           {/* Histórico de ajustes (compacto) */}
           {ajustes.length > 0 && (
             <div className="mt-6 pt-5 border-t border-white/[0.05]">
-              <div className="flex items-center gap-2 mb-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-3">
                 <p className="text-[9px] font-mono uppercase tracking-[0.25em] text-slate-300/60">
                   Correções aplicadas · {ajustes.length}
                 </p>
@@ -494,9 +494,9 @@ export default function FluxoCaixa() {
               <div className="space-y-1.5 max-h-32 overflow-y-auto -mr-2 pr-2">
                 {ajustes.map(a => (
                   <div key={a.id} className="group flex items-center gap-3 text-[11px]">
-                    <span className="text-slate-300/60 font-mono">{formatDate(a.data)}</span>
+                    <span className="text-slate-300/60 font-mono shrink-0">{formatDate(a.data)}</span>
                     <span className="flex-1 min-w-0 truncate text-slate-300">{a.descricao || 'correção'}</span>
-                    <span className={`font-numeric ${Number(a.valor) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    <span className={`font-numeric shrink-0 whitespace-nowrap ${Number(a.valor) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                       {Number(a.valor) >= 0 ? '+' : '−'} R$ {numToMask(Math.abs(Number(a.valor)))}
                     </span>
                     <button onClick={() => deletarAjuste(a.id)}
@@ -511,7 +511,7 @@ export default function FluxoCaixa() {
         </div>
 
         {/* KPIs */}
-        <div className="lg:col-span-5 bg-[#0a0c11] grid grid-cols-2 grid-rows-2 gap-px bg-white/[0.06]">
+        <div className="xl:col-span-5 bg-[#0a0c11] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-2 sm:grid-rows-2 lg:grid-rows-1 xl:grid-rows-2 gap-px bg-white/[0.06]">
           <KPI kicker="Entradas no mês"  value={mesEntradas}     tone="emerald" sub={`${MES_CURTO[hoje.getMonth()]}/${String(ano).slice(2)}`} />
           <KPI kicker="Despesas no mês"  value={mesDespesasPagas} tone="rose"    sub="pagas no ciclo" />
           <KPI kicker="A receber 30 d"    value={totalReceber30}   tone="emerald" sub={`${movimentosFuturos.filter(m=>m.tipo==='entrada').length} eventos`} />
@@ -651,9 +651,9 @@ function ModalAjusteCaixa({ saldoAtual, saldoCalculado, totalAjustes, onSave, on
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-lg bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.05]">
           <div>
             <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-indigo-300/80">
@@ -763,11 +763,11 @@ function KPI({ kicker, value, tone, sub }: {
 }) {
   const color = tone === 'emerald' ? 'text-emerald-200' : 'text-rose-200'
   return (
-    <div className="bg-[#0a0c11] p-6 sm:p-7 flex flex-col justify-between">
+    <div className="bg-[#0a0c11] p-5 sm:p-7 flex flex-col justify-between min-w-0 [container-type:inline-size]">
       <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-slate-300/70">{kicker}</p>
       <div className="mt-6">
-        <p className={`font-display text-3xl tracking-tight ${color}`}
-           style={{ fontVariationSettings: '"opsz" 48, "SOFT" 40' }}>
+        <p className={`font-display tracking-tight whitespace-nowrap ${color}`}
+           style={{ fontVariationSettings: '"opsz" 48, "SOFT" 40', fontSize: 'clamp(18px, 13cqw, 30px)', lineHeight: 1.2 }}>
           <span className="text-slate-300/60 text-base font-mono mr-1">R$</span>
           <span className="font-numeric">{numToMask(value)}</span>
         </p>
@@ -883,7 +883,7 @@ function ProjecaoChart12m({ projecoes, custoFixo, saldoCaixa }: {
     projecoes.map((p, i) => `${padL + step * i + step / 2},${saldoYOf(p[key])}`).join(' ')
 
   return (
-    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-8 sm:p-10 mb-12">
+    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-5 sm:p-8 lg:p-10 mb-12">
       <div className="flex items-end justify-between flex-wrap gap-4 mb-8">
         <div>
           <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-slate-300/70">
@@ -1167,7 +1167,7 @@ function CenarioCard({ kicker, subtitle, saldo12m, delta, deltaPct, mesApertado,
     tone === 'indigo' ? 'bg-indigo-300' :
                         'bg-amber-300'
   return (
-    <div className={`bg-[#0a0c11] p-6 ${highlight ? 'ring-1 ring-inset ring-indigo-400/20' : ''}`}>
+    <div className={`bg-[#0a0c11] p-5 sm:p-6 min-w-0 [container-type:inline-size] ${highlight ? 'ring-1 ring-inset ring-indigo-400/20' : ''}`}>
       <div className="flex items-center gap-2.5">
         <span className={`w-1.5 h-1.5 rounded-full ${corDot}`} />
         <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-slate-300/70">{kicker}</p>
@@ -1175,11 +1175,11 @@ function CenarioCard({ kicker, subtitle, saldo12m, delta, deltaPct, mesApertado,
       </div>
       <p className="text-slate-300/70 text-[11px] mt-1">{subtitle}</p>
 
-      <p className={`mt-4 font-display text-2xl tracking-tight ${positivo ? corPrimaria : 'text-rose-200'}`}
-         style={{ fontVariationSettings: '"opsz" 48, "SOFT" 30' }}>
+      <p className={`mt-4 font-display tracking-tight ${positivo ? corPrimaria : 'text-rose-200'}`}
+         style={{ fontVariationSettings: '"opsz" 48, "SOFT" 30', fontSize: 'clamp(18px, 11cqw, 24px)' }}>
         <span className="text-slate-300/60 text-sm font-mono mr-1">R$</span>
         <span className="font-numeric">{numToMask(saldo12m)}</span>
-        <span className="text-slate-300/50 text-xs font-mono ml-2">/12m</span>
+{' '}<span className="text-slate-300/50 text-xs font-mono ml-1 whitespace-nowrap">/12m</span>
       </p>
 
       {delta !== undefined && delta > 0 && (
@@ -1216,7 +1216,7 @@ function HistoricoChart({ historico }: {
   const yOf = (v: number) => padT + innerH - (v / max) * innerH
 
   return (
-    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-8 sm:p-10 mb-12">
+    <section className="bg-[#0a0c11] border border-white/[0.06] rounded-3xl p-5 sm:p-8 lg:p-10 mb-12">
       <div className="flex items-end justify-between flex-wrap gap-4 mb-6">
         <div>
           <p className="text-[10px] font-mono uppercase tracking-[0.3em] text-slate-300/70">
@@ -1227,7 +1227,7 @@ function HistoricoChart({ historico }: {
             O que <span className="italic text-slate-300/80" style={{ fontVariationSettings: '"opsz" 96, "SOFT" 80' }}>aconteceu</span>
           </h3>
         </div>
-        <div className="flex items-center gap-5 text-[11px] text-slate-300 font-mono uppercase tracking-wider">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-300 font-mono uppercase tracking-wider">
           <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-emerald-400/70" />recebido</span>
           <span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-rose-400/70" />pago</span>
         </div>
@@ -1312,7 +1312,7 @@ function ProjetosAndamento({ projects }: { projects: ProjectRow[] }) {
             Projetos a <span className="italic text-slate-300/80" style={{ fontVariationSettings: '"opsz" 96, "SOFT" 80' }}>receber</span>
           </h2>
         </div>
-        <div className="flex items-center gap-6 text-right">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:text-right">
           <div>
             <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-slate-300/70">Falta receber</p>
             <p className="font-display text-2xl text-amber-200 mt-0.5"
@@ -1601,7 +1601,7 @@ function ColunaPropostas({ titulo, subtitulo, icon: Icon, tone, mens, setup, ite
   const corDot       = tone === 'emerald' ? 'bg-emerald-400'    : 'bg-indigo-400'
 
   return (
-    <div className="bg-[#0a0c11] p-6 sm:p-8">
+    <div className="bg-[#0a0c11] p-5 sm:p-8 min-w-0">
       <div className="flex items-start justify-between mb-5">
         <div className="flex items-start gap-3">
           <div className={`mt-1 w-8 h-8 rounded-full flex items-center justify-center
@@ -1618,14 +1618,14 @@ function ColunaPropostas({ titulo, subtitulo, icon: Icon, tone, mens, setup, ite
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mb-5 pb-5 border-b border-white/[0.05]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5 pb-5 border-b border-white/[0.05]">
         <div>
           <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-300/60">Mensalidade total</p>
           <p className={`font-display text-2xl mt-1 ${corPrincipal}`}
              style={{ fontVariationSettings: '"opsz" 48, "SOFT" 30' }}>
             <span className="text-slate-300/60 text-xs font-mono mr-0.5">R$</span>
             <span className="font-numeric">{numToMask(mens)}</span>
-            <span className="text-slate-300/50 text-xs font-mono ml-1">/mês</span>
+            {' '}<span className="text-slate-300/50 text-xs font-mono whitespace-nowrap">/mês</span>
           </p>
         </div>
         <div>

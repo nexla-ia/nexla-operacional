@@ -63,12 +63,12 @@ export default function ReunioesDoLead({ lead, ctx, mensagemConfirmacao, onMudan
 
       {form && (
         <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/[0.04] p-3 space-y-2">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <input type="date" className={inputCls} value={form.data} min={hojeISO()}
               onChange={e => setForm({ ...form, data: e.target.value })} />
             <input type="time" className={inputCls} value={form.hora}
               onChange={e => setForm({ ...form, hora: e.target.value })} />
-            <select className={selectCls} value={form.formato}
+            <select className={`${selectCls} col-span-2 sm:col-span-1`} value={form.formato}
               onChange={e => setForm({ ...form, formato: e.target.value as CrmReuniaoFormato })}>
               {FORMATOS.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
             </select>

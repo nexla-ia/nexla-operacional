@@ -16,10 +16,10 @@ export default function Modal({ titulo, subtitulo, Icon, tone = 'indigo', largur
   children:   React.ReactNode
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${largura} max-h-[88vh] overflow-y-auto bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl shadow-black/60 animate-fade-in-up`}>
-        <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07] sticky top-0 bg-slate-900 z-10">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className={`relative my-auto w-full ${largura} max-h-[88vh] overflow-y-auto bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl shadow-black/60 animate-fade-in-up`}>
+        <div className="flex items-center justify-between gap-3 px-5 sm:px-7 py-5 border-b border-white/[0.07] sticky top-0 bg-slate-900 z-10">
           <div className="flex items-center gap-3">
             <div className={`w-8 h-8 rounded-xl ring-1 flex items-center justify-center ${TONES[tone]}`}>
               <Icon className="w-4 h-4" />
@@ -33,7 +33,7 @@ export default function Modal({ titulo, subtitulo, Icon, tone = 'indigo', largur
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="px-7 py-6">{children}</div>
+        <div className="px-5 sm:px-7 py-6">{children}</div>
       </div>
     </div>
   )

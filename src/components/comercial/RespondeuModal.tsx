@@ -51,7 +51,7 @@ export default function RespondeuModal({ lead, onClose, onConfirm }: {
         </label>
 
         {marcar && (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className={rotuloCls}>Dia</label>
               <input type="date" className={inputCls} value={data} min={hojeISO()} onChange={e => setData(e.target.value)} />
@@ -60,7 +60,7 @@ export default function RespondeuModal({ lead, onClose, onConfirm }: {
               <label className={rotuloCls}>Hora</label>
               <input type="time" className={inputCls} value={hora} onChange={e => setHora(e.target.value)} />
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label className={rotuloCls}>Formato</label>
               <select className={selectCls} value={formato} onChange={e => setFormato(e.target.value as typeof formato)}>
                 <option value="presencial">Presencial</option>
@@ -68,7 +68,7 @@ export default function RespondeuModal({ lead, onClose, onConfirm }: {
                 <option value="telefone">Telefone</option>
               </select>
             </div>
-            <p className="col-span-3 text-slate-500 text-[11px]">
+            <p className="col-span-2 sm:col-span-3 text-slate-500 text-[11px]">
               Cria a reunião na agenda e as confirmações da véspera e de 2 horas antes.
             </p>
           </div>

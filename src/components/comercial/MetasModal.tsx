@@ -147,7 +147,7 @@ export default function MetasModal({ semana, mes, profiles, metas, metaMes, onCl
 
         <div className="space-y-2">
           <p className={rotuloCls}>Meta do mês</p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Campo rotulo="Clientes novos" valor={mesForm.clientes_novos}
               onChange={v => setMesForm({ ...mesForm, clientes_novos: v })} />
             <Campo rotulo="Faturamento de projetos (R$)" valor={mesForm.faturamento_projetos}

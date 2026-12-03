@@ -151,7 +151,7 @@ export default function DashboardHome({ role }: { role?: 'admin' | 'operator' })
     <div className="space-y-5">
 
       {/* ── Cabeçalho ── */}
-      <div className="flex items-end justify-between animate-stagger-1">
+      <div className="flex flex-wrap items-end justify-between gap-3 animate-stagger-1">
         <div>
           <p className="text-slate-300 text-xs font-medium mb-1 uppercase tracking-widest">{dateStr}</p>
           <h1 className="text-white font-extrabold text-2xl tracking-tight">Visão Geral</h1>

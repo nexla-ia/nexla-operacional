@@ -47,9 +47,9 @@ function DayModal({ day, year, month, events, onClose, onAdd }: {
   const sorted    = [...events].sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-sm bg-slate-900 border border-white/[0.09] rounded-2xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-sm bg-slate-900 border border-white/[0.09] rounded-2xl shadow-2xl overflow-hidden">
         {/* cabeçalho */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07]">
           <div>
@@ -133,9 +133,9 @@ function NovoEventoModal({ defaultDate, onCreated, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-md bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-indigo-500/15 ring-1 ring-indigo-500/25 flex items-center justify-center">
@@ -323,12 +323,12 @@ export default function Calendario({ role }: { role?: 'admin' | 'operator' | nul
             Hoje
           </button>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button onClick={prev}
             className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors">
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-white font-semibold text-sm w-44 text-center select-none">
+          <span className="text-white font-semibold text-sm w-32 sm:w-44 text-center select-none">
             {MONTHS[month]} {year}
           </span>
           <button onClick={next}
@@ -336,7 +336,7 @@ export default function Calendario({ role }: { role?: 'admin' | 'operator' | nul
             <ChevronRight className="w-4 h-4" />
           </button>
           <button onClick={() => openAdd()}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-semibold btn-shimmer shadow-lg shadow-indigo-500/20 ml-2 hover:-translate-y-0.5 transition-all duration-300">
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-semibold btn-shimmer shadow-lg shadow-indigo-500/20 sm:ml-2 hover:-translate-y-0.5 transition-all duration-300">
             <Plus className="w-4 h-4" /> Novo Evento
           </button>
         </div>

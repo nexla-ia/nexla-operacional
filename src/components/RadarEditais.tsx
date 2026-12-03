@@ -387,12 +387,12 @@ export default function RadarEditais() {
     <div className="max-w-[1100px] mx-auto pb-12">
 
       {/* Cabeçalho */}
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-3">
+        <div className="flex items-center gap-3 flex-1 min-w-[240px]">
           <div className="w-10 h-10 rounded-xl bg-indigo-500/15 ring-1 ring-indigo-500/25 flex items-center justify-center shrink-0">
             <Radar className="w-5 h-5 text-indigo-300" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-white text-xl font-semibold">Radar de Editais</h1>
             <p className="text-slate-400 text-sm">Licitações com propostas abertas no PNCP · busca automática às {HORARIOS}</p>
           </div>

@@ -83,9 +83,9 @@ function ProjectDetailModal({ projectId, hideValor, onClose }: { projectId: stri
   }, [projectId])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-slate-900 border border-white/[0.12] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-md bg-slate-900 border border-white/[0.12] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
         <div className="flex items-center justify-between px-6 py-5 border-b border-white/[0.08]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-indigo-500/15 ring-1 ring-indigo-500/25 flex items-center justify-center">
@@ -196,9 +196,9 @@ function TaskDetailModal({ task, onClose, onDelete, onUpdate }: TaskDetailModalP
     placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/40 transition-all`
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-sm bg-slate-900 border border-white/[0.12] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-sm bg-slate-900 border border-white/[0.12] rounded-3xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in-up">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">

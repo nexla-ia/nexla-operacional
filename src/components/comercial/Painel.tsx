@@ -274,7 +274,7 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
 
         {/* ── Funil do mês ── */}
         <Bloco titulo={isAdmin ? 'Funil do mês' : 'Seu funil do mês'} Icon={AlertTriangle}>
-          <div className="grid grid-cols-5 gap-1.5 mb-4">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mb-4">
             {([
               ['Abordados', mesEscopo.abordados, DICAS.abordados], ['Responderam', mesEscopo.respostas, DICAS.respostas],
               ['Reuniões', mesEscopo.reunioes_marcadas, DICAS.reunioesMarcadas], ['Realizadas', mesEscopo.reunioes_realizadas, DICAS.reunioesRealizadas],

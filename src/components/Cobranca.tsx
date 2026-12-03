@@ -603,13 +603,13 @@ export default function Cobranca() {
                   const venceAmanha = dueEfetiva && isSameDay(dueEfetiva, amanha)
                   return (
                     <div key={row.clientId}
-                      className={`flex items-center gap-4 px-5 py-4 transition-colors hover:bg-white/[0.02]
+                      className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-4 transition-colors hover:bg-white/[0.02]
                         ${idx !== 0 ? 'border-t border-white/[0.04]' : ''}
                         ${status === 'pago' ? 'opacity-50' : ''}`}>
                       <div className="w-9 h-9 rounded-xl bg-indigo-500/15 ring-1 ring-indigo-500/20 flex items-center justify-center shrink-0">
                         <span className="text-indigo-300 text-[10px] font-mono font-bold tracking-wider">{row.clienteNome.slice(0, 2).toUpperCase()}</span>
                       </div>
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-[180px]">
                         <p className="text-white text-sm font-medium truncate">{row.clienteNome}</p>
                         <p className="text-slate-300/70 text-xs mt-0.5 truncate">
                           {row.descricao} · vence dia {row.dia_vencimento}
@@ -622,7 +622,7 @@ export default function Cobranca() {
                           {!promessa && venceAmanha && <span className="ml-2 text-amber-300/80 font-mono uppercase tracking-wider">· amanhã</span>}
                         </p>
                       </div>
-                      <span className="font-numeric text-rose-300 text-sm font-medium shrink-0">R$ {numToMask(row.valor)}</span>
+                      <span className="font-numeric text-rose-300 text-sm font-medium shrink-0 ml-auto">R$ {numToMask(row.valor)}</span>
                       {status !== 'pago' && (
                         <button
                           onClick={() => setAdiarFor(row)}
@@ -657,20 +657,20 @@ export default function Cobranca() {
               <div className="bg-[#0a0c11] border border-white/[0.06] rounded-2xl overflow-hidden">
                 {entradaRows.map((row, idx) => (
                   <div key={row.id}
-                    className={`flex items-center gap-4 px-5 py-4 transition-colors hover:bg-white/[0.02]
+                    className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-4 transition-colors hover:bg-white/[0.02]
                       ${idx !== 0 ? 'border-t border-white/[0.04]' : ''}
                       ${row.status === 'recebido' ? 'opacity-50' : ''}`}>
                     <div className="w-9 h-9 rounded-xl bg-violet-500/15 ring-1 ring-violet-500/20 flex items-center justify-center shrink-0">
                       <Briefcase className="w-4 h-4 text-violet-300" />
                     </div>
-                    <div className="flex-1 min-w-0">
+                    <div className="flex-1 min-w-[180px]">
                       <p className="text-white text-sm font-medium truncate">{row.nomeProjeto}</p>
                       <p className="text-slate-300/70 text-xs mt-0.5 truncate">
                         {row.descricao || 'cobrança'}
                         {row.data && <span className="ml-2 font-mono text-slate-300/60">· {formatDate(row.data)}</span>}
                       </p>
                     </div>
-                    <span className="font-numeric text-rose-300 text-sm font-medium shrink-0">R$ {numToMask(row.valor)}</span>
+                    <span className="font-numeric text-rose-300 text-sm font-medium shrink-0 ml-auto">R$ {numToMask(row.valor)}</span>
                     <StatusBadge status={row.status} />
                   </div>
                 ))}
@@ -747,9 +747,9 @@ function AdiarModal({ row, dataAtual, onSave, onClear, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-lg bg-[#0a0c11] border border-white/[0.07] rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
 
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.05]">
           <div>

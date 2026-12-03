@@ -257,7 +257,7 @@ function TabelaTaxas({ linhas, rotulo, nome, comAderencia, destacarPrimeiro }: {
     ...(comAderencia ? [['Aderência', DICAS.aderencia] as [string, string]] : []),
   ]
   return (
-    <div className="overflow-x-auto -mx-1">
+    <div className="overflow-x-auto">
       <table className="w-full text-xs">
         <thead>
           <tr className="text-slate-500 text-[10px] font-mono uppercase tracking-[0.1em]">
@@ -390,7 +390,7 @@ function TarefasDoGestor({ dias }: { dias: { dia: string; criadas: number; feita
           <p className={`text-2xl font-bold tabular-nums ${cor(hoje.pct)}`}>{hoje.pct === null ? '—' : `${hoje.pct}%`}</p>
           <p className="text-slate-400 text-[11px]">hoje · {hoje.feitas} de {hoje.criadas}</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {anteriores.map(d => (
             <div key={d.dia} className="text-center min-w-[44px]">
               <p className={`text-sm font-semibold tabular-nums ${cor(d.pct)}`}>{d.pct === null ? '—' : `${d.pct}%`}</p>

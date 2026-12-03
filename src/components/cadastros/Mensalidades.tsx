@@ -97,9 +97,9 @@ function MensalidadeModal({ initial, editing, clients, onSave, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
+    <div className="fixed inset-0 z-50 flex justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative my-auto w-full max-w-lg bg-slate-900 border border-white/[0.09] rounded-3xl shadow-2xl overflow-hidden animate-fade-in-up">
         <div className="flex items-center justify-between px-7 py-5 border-b border-white/[0.07]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-violet-500/15 ring-1 ring-violet-500/25 flex items-center justify-center">
@@ -231,7 +231,7 @@ export default function Mensalidades() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-white font-bold text-xl">Mensalidades</h1>
           <p className="text-slate-300 text-sm mt-0.5">
@@ -302,12 +302,12 @@ export default function Mensalidades() {
             const isAtivo = i.status === 'ativo'
             return (
               <div key={i.id}
-                className={`group flex items-center gap-4 px-5 py-4 rounded-2xl border transition-all
+                className={`group flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-5 py-4 rounded-2xl border transition-all
                   ${isAtivo
                     ? 'bg-slate-900/70 border-white/[0.07] hover:border-white/[0.13]'
                     : 'bg-slate-900/30 border-white/[0.04] hover:border-white/[0.10] opacity-70 hover:opacity-100'}`}>
                 <div className={`shrink-0 w-1 h-10 rounded-full ${isAtivo ? 'bg-emerald-400' : 'bg-amber-400/60'}`} />
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-[180px]">
                   <p className="text-white text-sm font-medium truncate">{i.cliente_nome}</p>
                   <p className="text-slate-300 text-xs mt-0.5">
                     {i.descricao} · vence dia {i.dia_vencimento}
@@ -315,7 +315,7 @@ export default function Mensalidades() {
                     {!isAtivo && <span className="ml-1.5 text-amber-300/90 font-medium">· fora do caixa</span>}
                   </p>
                 </div>
-                <p className={`font-semibold text-sm shrink-0 ${isAtivo ? 'text-emerald-400' : 'text-slate-400 line-through decoration-slate-500/50'}`}>
+                <p className={`font-semibold text-sm shrink-0 ml-auto ${isAtivo ? 'text-emerald-400' : 'text-slate-400 line-through decoration-slate-500/50'}`}>
                   R$ {i.valor}
                 </p>
                 <button

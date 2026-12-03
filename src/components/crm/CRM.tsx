@@ -847,10 +847,10 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
         <div className="flex-1" />
 
         {/* Views */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06] max-w-full overflow-x-auto">
           {VIEWS.map(v => (
             <button key={v.id} onClick={() => setView(v.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 whitespace-nowrap
                 ${view === v.id ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}>
               <v.Icon className="w-3.5 h-3.5" />
               {v.label}
@@ -892,10 +892,10 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
       {view === 'board' && (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
+            <div className="relative w-full sm:w-auto">
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar lead, empresa, telefone..."
-                className="w-64 pl-9 pr-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs placeholder-slate-500 focus:outline-none focus:border-white/20 transition-colors" />
+                className="w-full sm:w-64 pl-9 pr-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-white text-xs placeholder-slate-500 focus:outline-none focus:border-white/20 transition-colors" />
             </div>
             <select value={filtroTemp} onChange={e => setFiltroTemp(e.target.value)}
               className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-slate-300 text-xs focus:outline-none focus:border-white/20 [&>option]:bg-slate-900">
@@ -920,7 +920,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
 
             <div className="flex-1" />
 
-            <div className="flex items-center gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <Stat icon={<Flame className="w-3.5 h-3.5 text-red-400" />}   valor={String(stats.quentes)}   label="quentes" />
               <Stat icon={<Clock className="w-3.5 h-3.5 text-amber-400" />} valor={String(stats.parados)}   label="parados" />
               <Stat icon={<Trophy className="w-3.5 h-3.5 text-emerald-400" />} valor={String(stats.ganhosMes)} label="ganhos no mês" />
@@ -928,7 +928,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex gap-3 overflow-x-auto pb-3 items-start select-none">
+          <div className="flex-1 min-h-[420px] flex gap-3 overflow-x-auto pb-3 items-start select-none">
             {funStages.map(stage => {
               const cards = porEtapa[stage.id] ?? []
               const total = cards.reduce((s, l) => s + Number(l.valor || 0), 0)
@@ -1388,7 +1388,7 @@ export default function CRM({ role, abrirLeadId, onLeadAberto, abrirImportar, on
             {comercialOk && planosDoGanho.length > 0 && (
               <div>
                 <label className={labelCls}>Plano</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {planosDoGanho.map(p => {
                     const ativo = ganhoModal.planoId === p.id
                     return (

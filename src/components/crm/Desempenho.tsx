@@ -228,7 +228,7 @@ export default function Desempenho({ leads, stages, profiles, funnels, meId, isA
         {linhas.length === 0 ? (
           <p className="text-slate-500 text-xs py-4">Nenhuma atividade no período selecionado.</p>
         ) : (
-          <div className="overflow-x-auto -mx-1">
+          <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-slate-500 text-[10px] font-mono uppercase tracking-[0.15em]">

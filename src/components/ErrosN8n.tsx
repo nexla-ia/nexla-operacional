@@ -245,7 +245,7 @@ export default function ErrosN8n() {
   return (
     <>
       {/* ── Header ── */}
-      <div className="flex items-start justify-between mb-6 animate-stagger-1">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-6 animate-stagger-1">
         <div>
           <div className="flex items-center gap-2.5 mb-1">
             <h1 className="text-white font-extrabold text-xl tracking-tight">Erros N8N</h1>
@@ -283,7 +283,7 @@ export default function ErrosN8n() {
       )}
 
       {/* ── Filtros ── */}
-      <div className="flex items-center gap-1.5 mb-5 animate-stagger-2">
+      <div className="flex flex-wrap items-center gap-1.5 mb-5 animate-stagger-2">
         {FILTERS.map(f => (
           <button key={f.id} onClick={() => setFilter(f.id)}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all border

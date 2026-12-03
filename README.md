@@ -16,10 +16,12 @@ Plataforma interna de gestão operacional da Nexla. Centraliza projetos, cliente
 | Módulo | Descrição |
 |---|---|
 | **Dashboard** | Visão geral financeira — saldo, entradas, despesas, projetos |
+| **Comercial · Painel** | Meta da semana × realizado (por pessoa e equipe), aderência à régua, mês com projeção, funil com taxas de referência e reuniões da semana |
 | **Comercial · Hoje** | Toques do dia em blocos (lote + passo), executados em sequência com a mensagem pronta e atalhos de teclado |
 | **Comercial · Lotes** | Lotes de prospecção: leads que começam juntos numa terça e recebem cada toque no mesmo dia |
-| **Comercial · Pipeline** | O CRM: funil kanban, tabela de toques, agenda, alertas e desempenho |
+| **Comercial · Pipeline** | O CRM: funil kanban, tabela de toques, agenda e alertas; ganho com plano |
 | **Comercial · Segmentos** | Nichos com playbook (dores, objeções, perguntas), mensagens por toque, planos e régua |
+| **Comercial · Desempenho** | Por vendedor, por segmento, por lote e resposta por passo da régua |
 | **Projetos** | Cadastro e gestão de projetos por cliente |
 | **Kanban** | Board de tarefas com drag-and-drop manual |
 | **Clientes** | Cadastro de PF/PJ com dados completos |
@@ -73,16 +75,17 @@ migrations/043_radar_limpeza_encerrados.sql
 
 > O banco é compartilhado com outros sistemas: veja `AGENTS.md` para as convenções (`nexla_*`).
 
-#### Módulo Comercial (Fase 1)
+#### Módulo Comercial
 
 | Arquivo | O que faz |
 |---|---|
 | `044_comercial_segmentos.sql` | Segmentos, planos e campos de qualificação do lead (classe, cidade, área, Instagram, tratamento, não contatar…) |
 | `045_comercial_lotes.sql` | Lotes, resultado do toque, passos só para algumas classes, canal Visita, interação Resposta |
 | `046_comercial_templates.sql` | Mensagens prontas de cada toque, com `{{variáveis}}` |
+| `047_comercial_reunioes_metas.sql` | Reuniões (confirmação D-1/2h, no-show, remarcação), metas da semana e do mês, funções `crm_desempenho`, `crm_realizado_semana` e `crm_respostas_por_passo` |
 | `048_comercial_seed_advocacia.sql` | Segmento Advocacia (playbook, planos, régua "Lote Advocacia", mensagens) e funil Prospecção |
 
-A `047` (reuniões e metas) entra na Fase 2. Plano completo em `docs/PLANO_COMERCIAL.md`.
+Ordem: 044 → 045 → 046 → 048 → 047 (a 047 não depende da 048). Plano completo em `docs/PLANO_COMERCIAL.md`.
 
 ### Desenvolvimento
 
@@ -105,7 +108,7 @@ src/
 ├── components/
 │   ├── cadastros/       # Clientes, Usuários, Despesas, Mensalidades, etc.
 │   ├── crm/             # Pipeline: funil, tabela de toques, agenda, painel do lead, importação, réguas
-│   ├── comercial/       # Hoje (sequência), Lotes, Segmentos, fluxos de resultado e mensagens
+│   ├── comercial/       # Painel, Hoje (sequência), Lotes, Segmentos, Desempenho, reuniões, metas e mensagens
 │   ├── DashboardHome    # Visão geral financeira
 │   ├── KanbanBoard      # Board de tarefas
 │   ├── Projects         # Gestão de projetos

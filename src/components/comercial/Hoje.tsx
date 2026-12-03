@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarCheck, Play, Layers, CheckCircle2, RefreshCw } from 'lucide-react'
+import { CalendarCheck, Play, Layers, CheckCircle2, RefreshCw, CalendarClock } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
   CrmLead, CrmTask, CrmSegment, CrmTemplate, CrmStage, CrmLote, CrmCadenceStep, CrmProfile,
 } from '../../lib/types'
-import { CANAIS, canalOf, hojeISO, fmtDataBR, diasAte } from '../crm/constants'
+import { CANAIS, canalOf, hojeISO, fmtDataBR, diasAte, addDias } from '../crm/constants'
 import { labelD } from './constants'
 import {
   buscarTodos, carregarEu, comercialDisponivel, passoValeParaClasse, diaSemana, type Eu,
 } from './dados'
 import type { Mudancas } from './resultados'
 import Sequencia, { type TarefaComLead } from './Sequencia'
+import ReuniaoCard from './ReuniaoCard'
+import { dataHoraISO, reunioesDisponivel, reunioesDoPeriodo, type ReuniaoComLead } from './reunioes'
+import { confirmacaoDoLead } from './templates'
 import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Numero, Vazio, filtroCls } from './ui'
 
 interface Bloco {
@@ -48,6 +51,7 @@ export default function Hoje({ role }: { role: 'admin' | 'operator' }) {
   const [filtroResp, setFiltroResp]   = useState<string>('')
   const [filtroCanal, setFiltroCanal] = useState('todos')
   const [executando, setExecutando]   = useState<Bloco | null>(null)
+  const [reunioes, setReunioes]       = useState<ReuniaoComLead[]>([])
 
   const hoje = hojeISO()
 
@@ -81,7 +85,15 @@ export default function Hoje({ role }: { role: 'admin' | 'operator' }) {
     setSegmentos((sg.data ?? []) as CrmSegment[])
     setTemplates((tp.data ?? []) as CrmTemplate[])
     setStages((stg.data ?? []) as CrmStage[])
+    await carregarReunioes()
     setLoading(false)
+  }
+
+  /** Reuniões de hoje (migration 047). Sem a migration, a seção some. */
+  async function carregarReunioes() {
+    if (!(await reunioesDisponivel())) { setReunioes([]); return }
+    const r = await reunioesDoPeriodo(dataHoraISO(hoje, '00:00'), dataHoraISO(addDias(hoje, 1), '00:00'))
+    setReunioes(r.data.filter(x => x.status !== 'cancelada' && x.status !== 'remarcada'))
   }
 
   useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -172,6 +184,8 @@ export default function Hoje({ role }: { role: 'admin' | 'operator' }) {
   }
 
   const totalDia = pendentes.length + feitasHoje.length
+  const reunioesVisiveis = reunioes.filter(r =>
+    !filtroResp || filtroResp === 'todos' || (r.responsavel_id ?? r.lead?.responsavel_id) === filtroResp)
 
   return (
     <div className="flex flex-col gap-4 max-w-5xl mx-auto">
@@ -202,6 +216,28 @@ export default function Hoje({ role }: { role: 'admin' | 'operator' }) {
         <Numero label="Pendentes" valor={pendentes.length} cor="text-indigo-200" />
         <Numero label="Atrasados" valor={atrasados.length} cor={atrasados.length ? 'text-red-300' : 'text-slate-400'} />
       </div>
+
+      {reunioesVisiveis.length > 0 && (
+        <div className="p-4 rounded-2xl bg-indigo-500/[0.04] border border-indigo-500/15 space-y-2">
+          <p className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-indigo-300">
+            <CalendarClock className="w-3.5 h-3.5" /> Reuniões de hoje · {reunioesVisiveis.length}
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {reunioesVisiveis.map(r => (
+              <ReuniaoCard key={r.id} reuniao={r} lead={r.lead} mostrarLead
+                ctx={{
+                  stages, autor: me?.nome ?? null,
+                  responsavel: {
+                    id: r.responsavel_id ?? me?.id ?? null,
+                    nome: profiles.find(p => p.id === r.responsavel_id)?.full_name ?? me?.nome ?? null,
+                  },
+                }}
+                mensagemConfirmacao={r.lead ? confirmacaoDoLead(templates, segmentos, r.lead, me?.primeiroNome ?? '') : () => ''}
+                onMudancas={m => { aoMudar(r.lead_id, m); if (m.erro) setErro('Erro ao salvar a reunião: ' + m.erro); carregarReunioes() }} />
+            ))}
+          </div>
+        </div>
+      )}
 
       {blocos.length === 0 ? (
         <Vazio Icon={CheckCircle2} titulo="Nada para hoje"

@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Plus, X, Search, Loader2, GripVertical, Edit2, Trash2, Target,
   AlertTriangle, Clock, CalendarClock, Trophy, Flame, CheckSquare,
-  ChevronRight, LayoutGrid, BarChart3, ListTodo, Building2, GitMerge, Wallet, Repeat, Table2,
+  ChevronRight, LayoutGrid, ListTodo, Building2, GitMerge, Wallet, Repeat, Table2,
   FileSpreadsheet,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { maskBRL, parseBRL, numToMask, maskPhone } from '../../lib/utils'
 import type {
   CrmFunnel, CrmStage, CrmLead, CrmTask, CrmProfile, CrmInteractionType,
-  CrmCadence, CrmCadenceStep, CrmSegment, CrmTemplate,
+  CrmCadence, CrmCadenceStep, CrmSegment, CrmTemplate, CrmPlano,
 } from '../../lib/types'
 import {
   DEFAULT_STAGES, STAGE_COLORS, ORIGENS, MOTIVOS_PERDA, TEMPERATURAS,
@@ -21,10 +21,11 @@ import ReguaMini from './ReguaMini'
 import { TRATAMENTOS } from '../comercial/constants'
 import { buscarTodos, cancelarToquesPendentes } from '../comercial/dados'
 import { responder, agoraNao, pediuParar, type Mudancas } from '../comercial/resultados'
-import { renderizar, templateConfirmacao, variaveisDoLead } from '../comercial/templates'
+import { confirmacaoDoLead } from '../comercial/templates'
+import { aoConcluirTarefaDeReuniao } from '../comercial/reunioes'
 import RespondeuModal from '../comercial/RespondeuModal'
+import ReunioesDoLead from '../comercial/ReunioesDoLead'
 import LeadPanel from './LeadPanel'
-import Desempenho from './Desempenho'
 import Agenda from './Agenda'
 import Pipeline from './Pipeline'
 import CadenciaModal from './CadenciaModal'
@@ -39,7 +40,7 @@ const inputCls = `w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/1
 const labelCls = 'block text-xs font-medium text-slate-300 mb-1.5'
 const selectCls = `${inputCls} [&>option]:bg-slate-900`
 
-type View = 'board' | 'pipeline' | 'agenda' | 'alertas' | 'desempenho'
+type View = 'board' | 'pipeline' | 'agenda' | 'alertas'
 
 interface NovoLeadForm {
   nome:             string
@@ -91,6 +92,7 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   const [comercialOk, setComercialOk]   = useState(false)
   const [segmentos, setSegmentos]       = useState<CrmSegment[]>([])
   const [templates, setTemplates]       = useState<CrmTemplate[]>([])
+  const [planos, setPlanos]             = useState<CrmPlano[]>([])
   const [respondeuLead, setRespondeuLead] = useState<CrmLead | null>(null)
 
   const [activeFunnel, setActiveFunnel] = useState<string | null>(null)
@@ -109,7 +111,9 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   const [funnelModal, setFunnelModal] = useState<{ id: string | null; nome: string } | null>(null)
   const [cadenciaModal, setCadenciaModal] = useState(false)
   const [importarModal, setImportarModal] = useState(false)
-  const [ganhoModal, setGanhoModal]   = useState<{ lead: CrmLead; stageId: string; valor: string; criarCliente: boolean } | null>(null)
+  const [ganhoModal, setGanhoModal]   = useState<{
+    lead: CrmLead; stageId: string; valor: string; mensal: string; planoId: string; criarCliente: boolean
+  } | null>(null)
   const [perdaModal, setPerdaModal]   = useState<{ lead: CrmLead; stageId: string; motivo: string; comentario: string } | null>(null)
   const [saving, setSaving]       = useState(false)
   const [erro, setErro]           = useState('')
@@ -190,13 +194,15 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     }
 
     // Comercial (044/046). Sem as migrations, o CRM segue como antes.
-    const [segRes, tplRes] = await Promise.all([
+    const [segRes, tplRes, plRes] = await Promise.all([
       supabase.from('crm_segments').select('*').order('nome'),
       supabase.from('crm_templates').select('*').order('posicao'),
+      supabase.from('crm_planos').select('*').order('posicao'),
     ])
     setComercialOk(!segRes.error)
     setSegmentos((segRes.data ?? []) as CrmSegment[])
     setTemplates((tplRes.data ?? []) as CrmTemplate[])
+    setPlanos((plRes.data ?? []) as CrmPlano[])
 
     setLoading(false)
   }
@@ -399,7 +405,13 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     const destino = stageById[toStageId]
     if (!destino) return
     if (destino.tipo === 'ganho') {
-      setGanhoModal({ lead, stageId: toStageId, valor: numToMask(Number(lead.valor || 0)) || '', criarCliente: !lead.client_id })
+      setGanhoModal({
+        lead, stageId: toStageId,
+        valor:   numToMask(Number(lead.valor || 0)) || '',
+        mensal:  numToMask(Number(lead.valor_recorrente || 0)) || '',
+        planoId: lead.plano_id ?? '',
+        criarCliente: !lead.client_id,
+      })
       return
     }
     if (destino.tipo === 'perdido') {
@@ -425,8 +437,10 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   async function confirmarGanho() {
     if (!ganhoModal) return
     setSaving(true)
-    const { lead, stageId, valor, criarCliente } = ganhoModal
+    const { lead, stageId, valor, mensal, planoId, criarCliente } = ganhoModal
     const valorNum = parseBRL(valor) ?? Number(lead.valor || 0)
+    const mensalNum = parseBRL(mensal) ?? Number(lead.valor_recorrente || 0)
+    const plano = planos.find(p => p.id === planoId) ?? null
     const agora = new Date().toISOString()
 
     let clientId = lead.client_id
@@ -442,11 +456,14 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     }
 
     await patchLead(lead.id, {
-      stage_id: stageId, status: 'ganho', valor: valorNum,
+      stage_id: stageId, status: 'ganho', valor: valorNum, valor_recorrente: mensalNum,
       data_entrada_etapa: agora, data_fechamento: agora, motivo_perda: null,
       client_id: clientId,
+      ...(comercialOk ? { plano_id: plano?.id ?? null } : {}),
     })
-    await logInteracao(lead.id, 'ganho', `Venda ganha — ${fmtBRL(valorNum)}${clientId && !lead.client_id ? ' · cliente criado' : ''}`)
+    await logInteracao(lead.id, 'ganho',
+      `Venda ganha — ${plano ? `plano ${plano.nome} · ` : ''}${fmtBRL(valorNum)}${mensalNum ? ` + ${fmtBRL(mensalNum)}/mês` : ''}`
+      + `${clientId && !lead.client_id ? ' · cliente criado' : ''}`)
     setSaving(false)
     setGanhoModal(null)
   }
@@ -524,6 +541,7 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     setTasks(cur => cur.map(x => (x.id === t.id ? { ...x, concluida, concluida_em: agora } : x)))
     await supabase.from('crm_tasks').update({ concluida, concluida_em: agora }).eq('id', t.id)
     if (!concluida) return
+    await aoConcluirTarefaDeReuniao(t)
     const canal = t.canal ? canalOf(t.canal) : null
     await logInteracao(
       t.lead_id,
@@ -610,17 +628,13 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
   }
 
   const ctxResultado = { stages, autor: me?.nome ?? null }
+  const responsavelDe = (lead: CrmLead) => ({
+    id: lead.responsavel_id ?? me?.id ?? null, nome: lead.responsavel_nome ?? me?.nome ?? null,
+  })
 
   async function confirmarResposta(lead: CrmLead, form: Parameters<typeof responder>[2]) {
-    const seg = segmentos.find(sg => sg.id === lead.segmento_id) ?? null
-    const tpl = templateConfirmacao(templates, lead.segmento_id)
-    const m = await responder(lead, {
-      ...ctxResultado,
-      responsavel: { id: lead.responsavel_id ?? me?.id ?? null, nome: lead.responsavel_nome ?? me?.nome ?? null },
-    }, form, {
-      mensagemConfirmacao: (dia, hora) => tpl
-        ? renderizar(tpl.corpo, variaveisDoLead({ lead, segmento: seg, vendedor: me?.nome.split(' ')[0] ?? '', dia, hora }))
-        : '',
+    const m = await responder(lead, { ...ctxResultado, responsavel: responsavelDe(lead) }, form, {
+      mensagemConfirmacao: confirmacaoDoLead(templates, segmentos, lead, me?.nome.split(' ')[0] ?? ''),
     })
     aplicarMudancas(lead.id, m)
     setRespondeuLead(null)
@@ -742,12 +756,16 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
     )
   }
 
+  // Planos do segmento do lead (ou gerais, sem segmento) para o modal de ganho
+  const planosDoGanho = ganhoModal
+    ? planos.filter(p => !p.segmento_id || p.segmento_id === ganhoModal.lead.segmento_id)
+    : []
+
   const VIEWS: { id: View; label: string; Icon: typeof LayoutGrid; badge?: number }[] = [
     { id: 'board',      label: 'Funil',      Icon: LayoutGrid },
     { id: 'pipeline',   label: 'Pipeline',   Icon: Table2 },
     { id: 'agenda',     label: 'Agenda',     Icon: ListTodo,      badge: agendaAtrasadas },
     { id: 'alertas',    label: 'Alertas',    Icon: AlertTriangle, badge: leadsParados.length },
-    { id: 'desempenho', label: 'Desempenho', Icon: BarChart3 },
   ]
 
   return (
@@ -1041,14 +1059,6 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
         </div>
       )}
 
-      {/* ── Desempenho ── */}
-      {view === 'desempenho' && (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <Desempenho leads={leads} stages={stages} profiles={profiles} funnels={funnels}
-            meId={me?.id ?? null} isAdmin={role !== 'operator'} />
-        </div>
-      )}
-
       {/* ── Painel do lead ── */}
       {panelLead && (
         <LeadPanel
@@ -1071,6 +1081,11 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
           onRespondeu={() => setRespondeuLead(panelLead)}
           onAgoraNao={() => marcarAgoraNao(panelLead)}
           onPediuParar={() => marcarPediuParar(panelLead)}
+          blocoReunioes={comercialOk && (
+            <ReunioesDoLead lead={panelLead} ctx={{ ...ctxResultado, responsavel: responsavelDe(panelLead) }}
+              mensagemConfirmacao={confirmacaoDoLead(templates, segmentos, panelLead, me?.nome.split(' ')[0] ?? '')}
+              onMudancas={m => aplicarMudancas(panelLead.id, m)} />
+          )}
         />
       )}
 
@@ -1340,10 +1355,40 @@ export default function CRM({ role }: { role?: 'admin' | 'operator' | null }) {
             <p className="text-slate-300 text-sm">
               Fechando a venda com <span className="text-white font-semibold">{ganhoModal.lead.nome}</span>.
             </p>
-            <div>
-              <label className={labelCls}>Valor fechado (R$)</label>
-              <input className={inputCls} value={ganhoModal.valor} inputMode="numeric" autoFocus placeholder="0,00"
-                onChange={e => setGanhoModal({ ...ganhoModal, valor: maskBRL(e.target.value) })} />
+            {comercialOk && planosDoGanho.length > 0 && (
+              <div>
+                <label className={labelCls}>Plano</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {planosDoGanho.map(p => {
+                    const ativo = ganhoModal.planoId === p.id
+                    return (
+                      <button key={p.id} type="button"
+                        onClick={() => setGanhoModal({
+                          ...ganhoModal,
+                          planoId: ativo ? '' : p.id,
+                          ...(ativo ? {} : { valor: numToMask(Number(p.implantacao)), mensal: numToMask(Number(p.mensalidade)) }),
+                        })}
+                        className={`px-3 py-2.5 rounded-xl border text-left transition-colors ${
+                          ativo ? 'bg-emerald-500/15 border-emerald-500/40' : 'bg-white/[0.03] border-white/[0.08] hover:border-white/20'}`}>
+                        <p className={`text-xs font-semibold ${ativo ? 'text-emerald-200' : 'text-white'}`}>{p.nome}</p>
+                        <p className="text-slate-400 text-[10px] tabular-nums">{fmtBRLCompact(Number(p.implantacao))} + {fmtBRLCompact(Number(p.mensalidade))}/mês</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Implantação (R$)</label>
+                <input className={inputCls} value={ganhoModal.valor} inputMode="numeric" autoFocus placeholder="0,00"
+                  onChange={e => setGanhoModal({ ...ganhoModal, valor: maskBRL(e.target.value) })} />
+              </div>
+              <div>
+                <label className={labelCls}>Mensalidade (R$)</label>
+                <input className={inputCls} value={ganhoModal.mensal} inputMode="numeric" placeholder="0,00"
+                  onChange={e => setGanhoModal({ ...ganhoModal, mensal: maskBRL(e.target.value) })} />
+              </div>
             </div>
             <label className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white/[0.03] border border-white/[0.07] cursor-pointer">
               <input type="checkbox" checked={ganhoModal.criarCliente} disabled={!!ganhoModal.lead.client_id}

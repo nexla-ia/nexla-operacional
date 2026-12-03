@@ -11,7 +11,7 @@ const PERIODOS = [
   { key: 'tudo', label: 'Todo o período' },
 ] as const
 
-type Periodo = (typeof PERIODOS)[number]['key']
+export type Periodo = (typeof PERIODOS)[number]['key']
 
 interface Props {
   leads:    CrmLead[]
@@ -20,6 +20,8 @@ interface Props {
   funnels:  CrmFunnel[]
   meId:     string | null
   isAdmin:  boolean
+  /** Período controlado por fora (Comercial › Desempenho): esconde o seletor próprio. */
+  periodoFixo?: Periodo
 }
 
 interface LinhaVendedor {
@@ -35,8 +37,9 @@ interface LinhaVendedor {
   conversao:  number
 }
 
-export default function Desempenho({ leads, stages, profiles, funnels, meId, isAdmin }: Props) {
-  const [periodo, setPeriodo] = useState<Periodo>('mes')
+export default function Desempenho({ leads, stages, profiles, funnels, meId, isAdmin, periodoFixo }: Props) {
+  const [periodoProprio, setPeriodo] = useState<Periodo>('mes')
+  const periodo = periodoFixo ?? periodoProprio
   const [funil, setFunil]     = useState('todos')
   const [atividades, setAtividades] = useState<CrmInteraction[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -186,10 +189,12 @@ export default function Desempenho({ leads, stages, profiles, funnels, meId, isA
 
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-3">
-        <select value={periodo} onChange={e => setPeriodo(e.target.value as Periodo)}
-          className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-slate-300 text-xs focus:outline-none focus:border-white/20 [&>option]:bg-slate-900">
-          {PERIODOS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
-        </select>
+        {!periodoFixo && (
+          <select value={periodo} onChange={e => setPeriodo(e.target.value as Periodo)}
+            className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-slate-300 text-xs focus:outline-none focus:border-white/20 [&>option]:bg-slate-900">
+            {PERIODOS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        )}
         <select value={funil} onChange={e => setFunil(e.target.value)}
           className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-slate-300 text-xs focus:outline-none focus:border-white/20 [&>option]:bg-slate-900">
           <option value="todos">Todos os funis</option>

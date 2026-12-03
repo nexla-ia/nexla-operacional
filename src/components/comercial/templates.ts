@@ -107,3 +107,15 @@ export function instagramUrl(v: string | null | undefined): string {
   const handle = s.replace(/^@/, '').replace(/^(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '')
   return handle ? `https://instagram.com/${handle}` : ''
 }
+
+/** Mensagem de confirmação de reunião do lead, pronta para receber dia e hora. Vazia se não houver template. */
+export function confirmacaoDoLead(
+  templates: CrmTemplate[],
+  segmentos: CrmSegment[],
+  lead: CrmLead,
+  vendedor: string,
+): (dia: string, hora: string) => string {
+  const tpl = templateConfirmacao(templates, lead.segmento_id)
+  const segmento = segmentos.find(s => s.id === lead.segmento_id) ?? null
+  return (dia, hora) => (tpl ? renderizar(tpl.corpo, variaveisDoLead({ lead, segmento, vendedor, dia, hora })) : '')
+}

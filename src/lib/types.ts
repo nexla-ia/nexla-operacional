@@ -182,6 +182,8 @@ export interface CrmTask {
   // Comercial (migration 045)
   lote_id?:   string | null
   resultado?: CrmResultado | null
+  // Comercial (migration 047): confirmação / reagendamento da reunião
+  reuniao_id?: string | null
 }
 
 /** Régua de follow-up: sequência de toques aplicada ao lead. */
@@ -272,4 +274,82 @@ export interface CrmTemplate {
   corpo: string
   observacao: string | null
   posicao: number
+}
+
+// ── Comercial · Fase 2 (migration 047) ────────────────────────────────────────
+
+export type CrmReuniaoFormato = 'presencial' | 'video' | 'telefone'
+export type CrmReuniaoStatus  = 'agendada' | 'realizada' | 'no_show' | 'remarcada' | 'cancelada'
+
+export interface CrmReuniao {
+  id: string
+  lead_id: string
+  data_hora: string
+  formato: CrmReuniaoFormato
+  status: CrmReuniaoStatus
+  responsavel_id: string | null
+  resultado: string | null
+  confirmada_d1: boolean
+  confirmada_2h: boolean
+  reuniao_anterior_id: string | null
+  created_at: string
+}
+
+/** Meta da semana: por pessoa, ou da equipe quando responsavel_id é null. */
+export interface CrmMetaSemana {
+  id: string
+  semana_inicio: string
+  responsavel_id: string | null
+  segmento_id: string | null
+  novos_em_cadencia: number
+  toques: number
+  ligacoes: number
+  visitas: number
+  respostas: number
+  reunioes_marcadas: number
+  reunioes_realizadas: number
+  fechamentos: number
+  faturamento_implant: number
+  ticket_medio_min: number
+}
+
+export interface CrmMetaMes {
+  id: string
+  mes: string
+  clientes_novos: number
+  faturamento_projetos: number
+  mrr_novo: number
+}
+
+/** Linha de crm_desempenho() / crm_realizado_semana(). total = linha da soma. */
+export interface CrmDesempenhoLinha {
+  chave: string | null
+  total: boolean
+  novos_em_cadencia: number
+  abordados: number
+  toques: number
+  ligacoes: number
+  visitas: number
+  respostas: number
+  reunioes_marcadas: number
+  reunioes_realizadas: number
+  no_show: number
+  fechamentos: number
+  faturamento: number
+  mrr: number
+  toques_previstos: number
+  toques_no_dia: number
+  dias_ate_ganho: number | null
+}
+
+/** Linha de crm_respostas_por_passo(). */
+export interface CrmRespostaPasso {
+  cadence_id: string
+  step_id: string
+  posicao: number
+  dia_offset: number
+  canal: CrmCanal
+  titulo: string
+  enviados: number
+  respostas: number
 }

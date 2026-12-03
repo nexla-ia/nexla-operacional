@@ -44,12 +44,14 @@ interface Props {
   onRespondeu?:  () => void
   onAgoraNao?:   () => Promise<void>
   onPediuParar?: () => Promise<void>
+  /** Bloco de reuniões (Comercial · Fase 2), montado por quem abre o painel. */
+  blocoReunioes?: React.ReactNode
 }
 
 export default function LeadPanel({
   lead, stages, profiles, me, onClose, onPatch, onStageChange, onDelete,
   onTasksChanged, onToggleTask, cadenciaOk, cadences, passosDa, onAplicarCadencia,
-  comercialOk = false, segmentos = [], onRespondeu, onAgoraNao, onPediuParar,
+  comercialOk = false, segmentos = [], onRespondeu, onAgoraNao, onPediuParar, blocoReunioes,
 }: Props) {
   const [interacoes, setInteracoes] = useState<CrmInteraction[]>([])
   const [tarefas, setTarefas]       = useState<CrmTask[]>([])
@@ -278,6 +280,8 @@ export default function LeadPanel({
               </div>
             </div>
           </div>
+
+          {blocoReunioes}
 
           {/* Playbook do segmento: objeções e perguntas para a ligação ou reunião */}
           {comercialOk && temPlaybook && segmento && (

@@ -3,7 +3,7 @@ import {
   LogOut, Menu, LayoutGrid, FolderKanban, ChevronDown,
   Users, UserCog, CalendarDays, Receipt, RefreshCw, ArrowDownCircle, MessageCircle,
   LayoutDashboard, AlertTriangle, Wallet, FileText, Activity, Heart, Lock, Clock, Target, Star, Radar,
-  CalendarCheck, Layers, Shapes, GitMerge,
+  CalendarCheck, Layers, Shapes, GitMerge, Gauge, BarChart3,
   type LucideIcon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -30,6 +30,8 @@ import CRM from '../components/crm/CRM'
 import Hoje from '../components/comercial/Hoje'
 import Lotes from '../components/comercial/Lotes'
 import Segmentos from '../components/comercial/Segmentos'
+import PainelComercial from '../components/comercial/Painel'
+import DesempenhoComercial from '../components/comercial/Desempenho'
 import ErrosN8n from '../components/ErrosN8n'
 import SushiTime from '../components/SushiTime'
 import RadarEditais from '../components/RadarEditais'
@@ -62,10 +64,12 @@ type NavItem = NavLeaf | NavGroup
 const COMERCIAL: NavGroup = {
   type: 'group', id: 'grp-comercial', label: 'Comercial', icon: Target,
   children: [
+    { type: 'leaf', id: 'com-painel',    label: 'Painel',    icon: Gauge         },
     { type: 'leaf', id: 'com-hoje',      label: 'Hoje',      icon: CalendarCheck },
     { type: 'leaf', id: 'com-lotes',     label: 'Lotes',     icon: Layers        },
     { type: 'leaf', id: 'crm',           label: 'Pipeline',  icon: GitMerge      },
     { type: 'leaf', id: 'com-segmentos', label: 'Segmentos', icon: Shapes        },
+    { type: 'leaf', id: 'com-desempenho', label: 'Desempenho', icon: BarChart3   },
   ],
 }
 
@@ -106,7 +110,8 @@ const NAV: NavItem[] = [
 
 const SECTION_LABELS: Record<string, string> = {
   dashboard: 'Dashboard', crm: 'Comercial · Pipeline', 'com-hoje': 'Comercial · Hoje',
-  'com-lotes': 'Comercial · Lotes', 'com-segmentos': 'Comercial · Segmentos', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
+  'com-lotes': 'Comercial · Lotes', 'com-segmentos': 'Comercial · Segmentos',
+  'com-painel': 'Comercial · Painel', 'com-desempenho': 'Comercial · Desempenho', projetos: 'Projetos', propostas: 'Propostas', calendario: 'Calendários',
   kanban: 'Kanban', 'erros-n8n': 'Erros N8N', nps: 'NPS', acessos: 'Acessos', ponto: 'Ponto',
   sushi_time: 'Sushi Time', radar_editais: 'Radar de Editais',
   clientes: 'Clientes', usuarios: 'Usuários',
@@ -430,6 +435,8 @@ export default function Dashboard() {
             {section === 'com-hoje'     && <Hoje role={role} />}
             {section === 'com-lotes'    && <Lotes role={role} />}
             {section === 'com-segmentos' && <Segmentos role={role} />}
+            {section === 'com-painel'   && <PainelComercial role={role} />}
+            {section === 'com-desempenho' && <DesempenhoComercial role={role} />}
             {section === 'kanban'       && <KanbanBoard pendingTask={pendingKanbanTask} onPendingTaskConsumed={() => setPendingKanbanTask(null)} role={role} />}
             {section === 'projetos'     && <Projects onProjectCreated={handleProjectCreated} pendingClient={pendingProjectClient} onPendingClientConsumed={() => setPendingProjectClient(null)} />}
             {section === 'propostas'    && <Propostas />}

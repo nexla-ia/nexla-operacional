@@ -47,8 +47,12 @@ O banco é **compartilhado** com outros projetos (mesmo `auth.users`). Por isso:
 Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
 
 - `crm/` — Pipeline (funil, tabela de toques, agenda, alertas, desempenho), painel do lead, importação, réguas.
-- `comercial/` — Hoje (execução em sequência), Lotes, Segmentos; `resultados.ts` tem os fluxos
-  Respondeu / Agora não / Pediu para parar; `templates.ts` troca as `{{variáveis}}` das mensagens.
+- `comercial/` — Painel, Hoje (execução em sequência), Lotes, Segmentos, Desempenho.
+  - `resultados.ts`: fluxos Respondeu / Agora não / Pediu para parar; `reunioes.ts`: reunião
+    (confirmar, realizada, no-show, remarcar). Os dois usam `fluxo.ts` e devolvem `Mudancas`.
+  - `templates.ts` troca as `{{variáveis}}` das mensagens.
+  - Métricas vêm do banco: `crm_desempenho(inicio, fim, por)` e `crm_realizado_semana(dia)` (047),
+    semana de segunda a domingo no fuso America/Porto_Velho; `metas.ts` só compara com a meta.
 
 ## Antes de entregar
 

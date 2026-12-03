@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  CalendarCheck, Play, Layers, CheckCircle2, RefreshCw, CalendarClock, Repeat, ChevronDown, ChevronRight, Plus, Users,
+  CalendarCheck, Play, Layers, CheckCircle2, RefreshCw, CalendarClock, Repeat, ChevronDown, ChevronRight, Plus, Users, Sparkles,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
@@ -17,6 +17,7 @@ import ReuniaoCard from './ReuniaoCard'
 import { dataHoraISO, reunioesDisponivel, reunioesDoPeriodo, type ReuniaoComLead } from './reunioes'
 import { confirmacaoDoLead } from './templates'
 import { DICAS, GUIAS, lerPreferencia, salvarPreferencia, useGuia } from './guias'
+import { souGestorIa } from './gestor'
 import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Numero, Vazio, GuiaDaTela, filtroCls } from './ui'
 
 /** Atrasados com mais dias que isso ficam recolhidos dentro do bloco (só visual). */
@@ -78,6 +79,8 @@ export default function Hoje({ onIr }: {
   const [executando, setExecutando]   = useState<{ titulo: string; tarefas: TarefaComLead[]; segmentoId: string | null } | null>(null)
   const [abertos, setAbertos]         = useState<Set<string>>(new Set())
   const [reunioes, setReunioes]       = useState<ReuniaoComLead[]>([])
+  // Gestor IA (migration 050): só quem está em gestor_ia_usuarios vê as prioridades
+  const [gestor, setGestor]           = useState(false)
 
   const hoje = hojeISO()
   const limiteRecente = addDias(hoje, -DIAS_RECOLHER)
@@ -88,7 +91,8 @@ export default function Hoje({ onIr }: {
     if (!ok.segmentos || !ok.lotes) { setPendente(true); setLoading(false); return }
     setPendente(false)
 
-    const { me: eu, profiles: pf } = await carregarEu()
+    const [{ me: eu, profiles: pf }, ehGestor] = await Promise.all([carregarEu(), souGestorIa()])
+    setGestor(ehGestor)
     setMe(eu)
     setProfiles(pf)
     // Abre em "Meus toques" (admin e operador); guarda a última escolha.
@@ -143,17 +147,26 @@ export default function Hoje({ onIr }: {
   const cadenceById = useMemo(() => new Map(cadences.map(c => [c.id, c])), [cadences])
   const nomeDe      = useMemo(() => new Map(profiles.map(p => [p.id, p.full_name?.trim() || 'Sem nome'])), [profiles])
 
-  // Tarefas que valem para a tela, sem o filtro de responsável: lead aberto, não
-  // pediu para parar e passo válido para a classe (ex.: visita só para A).
+  /** Pendente que ainda vale: lead aberto, não pediu para parar, passo válido para a classe. */
+  const pendenteValida = useMemo(() => (t: TarefaComLead) => {
+    if (t.lead.status !== 'aberto' || t.lead.nao_contatar) return false
+    const passo = t.step_id ? passoById.get(t.step_id) : null
+    return !passo || passoValeParaClasse(passo, t.lead.classe)
+  }, [passoById])
+
+  // Tarefas dos blocos, sem o filtro de responsável. As do gestor IA ficam fora:
+  // aparecem só no bloco "Prioridades do gestor", para quem está no gestor.
   const validas = useMemo(() => tarefas.filter(t => {
+    if (t.origem === 'gestor_ia') return false
     if (filtroCanal !== 'todos' && t.canal !== filtroCanal) return false
-    if (!t.concluida) {
-      if (t.lead.status !== 'aberto' || t.lead.nao_contatar) return false
-      const passo = t.step_id ? passoById.get(t.step_id) : null
-      if (passo && !passoValeParaClasse(passo, t.lead.classe)) return false
-    }
-    return true
-  }), [tarefas, filtroCanal, passoById])
+    return t.concluida || pendenteValida(t)
+  }), [tarefas, filtroCanal, pendenteValida])
+
+  // Prioridades do gestor: só as minhas, por prioridade (1 = mais urgente)
+  const doGestor = useMemo(() => (gestor && me ? tarefas.filter(t => t.origem === 'gestor_ia' && donoDe(t) === me.id) : []), [tarefas, gestor, me])
+  const prioridades = useMemo(() => doGestor.filter(t => !t.concluida && pendenteValida(t)).sort((a, b) =>
+    (a.prioridade ?? 999) - (b.prioridade ?? 999) || (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.lead.nome.localeCompare(b.lead.nome)),
+  [doGestor, pendenteValida])
 
   const visiveis = useMemo(
     () => (!filtroResp || filtroResp === 'todos' ? validas : validas.filter(t => donoDe(t) === filtroResp)),
@@ -161,8 +174,10 @@ export default function Hoje({ onIr }: {
   )
 
   const inicioHoje = inicioDeHojeISO()
-  const pendentes  = visiveis.filter(t => !t.concluida)
-  const feitasHoje = visiveis.filter(t => t.concluida && t.resultado !== 'cancelado' && (t.concluida_em ?? '') >= inicioHoje)
+  const gestorFeitasHoje = doGestor.filter(t => t.concluida && t.resultado !== 'cancelado' && (t.concluida_em ?? '') >= inicioHoje)
+  // Os números do topo contam também as prioridades do gestor de quem está vendo
+  const pendentes  = [...visiveis.filter(t => !t.concluida), ...prioridades]
+  const feitasHoje = [...visiveis.filter(t => t.concluida && t.resultado !== 'cancelado' && (t.concluida_em ?? '') >= inicioHoje), ...gestorFeitasHoje]
   const atrasados  = pendentes.filter(t => (t.due_date ?? hoje) < hoje)
   const antigosTotal = pendentes.filter(t => (t.due_date ?? hoje) < limiteRecente).length
   // Para o estado vazio: a equipe tem toque hoje que não é meu?
@@ -217,7 +232,7 @@ export default function Hoje({ onIr }: {
   }, [visiveis, loteById, passoById, cadenceById, hoje, inicioHoje, limiteRecente])
 
   const meus = !!me && filtroResp === me.id
-  const guia = useGuia('com-hoje', !loading && !pendente && blocos.length === 0)
+  const guia = useGuia('com-hoje', !loading && !pendente && blocos.length === 0 && prioridades.length === 0)
 
   /** Aplica no estado o que a sequência gravou (toques concluídos/cancelados, lead atualizado). */
   function aoMudar(leadId: string, m: Mudancas) {
@@ -237,7 +252,7 @@ export default function Hoje({ onIr }: {
   }
 
   /** Abre a sequência. Toques de outra pessoa pedem confirmação: nada em massa sem querer. */
-  function executar(b: Bloco, lista: TarefaComLead[], rotulo?: string) {
+  function executar(b: Pick<Bloco, 'titulo' | 'subtitulo' | 'lote'>, lista: TarefaComLead[], rotulo?: string) {
     if (!lista.length) return
     const outros = [...new Set(lista.map(donoDe).filter(id => id !== me?.id))]
     if (outros.length) {
@@ -301,6 +316,11 @@ export default function Hoje({ onIr }: {
         <span className="text-slate-400 font-medium">Ordem do dia:</span> prioridades do gestor → respostas e reuniões → blocos de lote → fora de lote
       </p>
 
+      {gestor && (prioridades.length > 0 || gestorFeitasHoje.length > 0) && (
+        <Prioridades pendentes={prioridades} feitas={gestorFeitasHoje.length}
+          onExecutar={() => executar({ titulo: 'Prioridades do gestor', subtitulo: 'em ordem de prioridade', lote: null }, prioridades)} />
+      )}
+
       {reunioesVisiveis.length > 0 && (
         <div className="p-4 rounded-2xl bg-indigo-500/[0.04] border border-indigo-500/15 space-y-2">
           <p className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-indigo-300">
@@ -324,7 +344,7 @@ export default function Hoje({ onIr }: {
       )}
 
       {blocos.length === 0 ? (
-        meus ? (
+        prioridades.length > 0 ? null : meus ? (
           <Vazio Icon={CheckCircle2} titulo="Nenhum toque para você hoje."
             texto="Quando você tiver um lote em cadência, os toques do dia aparecem aqui em blocos.">
             <div className="flex flex-wrap justify-center gap-2 mt-3">
@@ -452,6 +472,64 @@ function LinhaBloco({ b, aberto, onAlternar, onExecutar, onExecutarAntigos }: {
             </div>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+// ── Prioridades do gestor IA ──────────────────────────────────────────────────
+
+function Prioridades({ pendentes, feitas, onExecutar }: {
+  pendentes: TarefaComLead[]; feitas: number; onExecutar: () => void
+}) {
+  const total = pendentes.length + feitas
+  const pct = total ? Math.round((feitas / total) * 100) : 0
+  return (
+    <div className="rounded-2xl border border-violet-500/25 bg-violet-500/[0.05]">
+      <div className="flex items-center gap-4 px-4 py-3.5">
+        <div className="w-10 h-10 rounded-xl bg-violet-500/15 ring-1 ring-violet-500/25 flex items-center justify-center shrink-0">
+          <Sparkles className="w-4 h-4 text-violet-300" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-white text-sm font-semibold">Prioridades do gestor</p>
+          <p className="text-slate-400 text-[11px]">Tarefas do briefing de hoje, da mais urgente para a menos</p>
+          <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden mt-2 max-w-xs">
+            <div className="h-full rounded-full bg-violet-400 transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="text-white text-sm font-bold tabular-nums">{pendentes.length} <span className="text-slate-500 text-[11px] font-normal">pendentes</span></p>
+          <p className="text-[10px] text-slate-500">{feitas} feitas hoje</p>
+        </div>
+        <button onClick={onExecutar} disabled={pendentes.length === 0}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-500 hover:bg-violet-400 disabled:opacity-40 disabled:hover:bg-violet-500 text-white text-xs font-semibold transition-colors shrink-0">
+          <Play className="w-3.5 h-3.5" /> Executar em sequência
+        </button>
+      </div>
+      {pendentes.length > 0 && (
+        <ol className="border-t border-violet-500/15 divide-y divide-white/[0.04]">
+          {pendentes.map((t, i) => {
+            const c = canalOf(t.canal)
+            return (
+              <li key={t.id} className="flex items-start gap-3 px-4 py-2.5">
+                <span className="w-5 h-5 rounded-full bg-violet-500/20 text-violet-200 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  {t.prioridade ?? i + 1}
+                </span>
+                <c.Icon className="w-3.5 h-3.5 shrink-0 mt-1" style={{ color: c.hex }} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-slate-100 text-xs">
+                    <span className="font-semibold">{t.titulo}</span>
+                    <span className="text-slate-400"> · {t.lead.nome}{t.lead.empresa ? ` (${t.lead.empresa})` : ''}</span>
+                  </p>
+                  {(t.motivo || t.descricao) && <p className="text-violet-200/80 text-[11px]">{t.motivo || t.descricao}</p>}
+                </div>
+                {t.due_date && t.due_date < hojeISO() && (
+                  <span className="text-red-300 text-[10px] shrink-0">desde {fmtDataBR(t.due_date)}</span>
+                )}
+              </li>
+            )
+          })}
+        </ol>
       )}
     </div>
   )

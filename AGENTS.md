@@ -56,6 +56,11 @@ Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
     (regras em `normalizar.ts`); chaves do Google/Evolution só nas Secrets, nunca no front.
   - Métricas vêm do banco: `crm_desempenho(inicio, fim, por)` e `crm_realizado_semana(dia)` (047),
     semana de segunda a domingo no fuso America/Porto_Velho; `metas.ts` só compara com a meta.
+  - Gestor IA (Fase 4, 050): o Claude só usa `crm_resumo_gestor(dia)` e `crm_publicar_briefing(payload)`.
+    `crm_tasks.origem` é `manual` | `regua` (trigger, quando há `step_id`) | `gestor_ia`. Tarefas do gestor
+    não entram nos blocos da tela Hoje: só no bloco "Prioridades do gestor" (`gestor.ts`, `souGestorIa`).
+  - Guias das telas (`GuiaDaTela` em `ui.tsx`, textos e tooltips em `guias.ts`): ao criar uma tela nova do
+    Comercial, acrescente o texto lá e o cartão no topo.
 
 ## Antes de entregar
 

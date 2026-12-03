@@ -16,8 +16,8 @@ Plataforma interna de gestão operacional da Nexla. Centraliza projetos, cliente
 | Módulo | Descrição |
 |---|---|
 | **Dashboard** | Visão geral financeira — saldo, entradas, despesas, projetos |
-| **Comercial · Painel** | Meta da semana × realizado (por pessoa e equipe), aderência à régua, mês com projeção, funil com taxas de referência e reuniões da semana |
-| **Comercial · Hoje** | Toques do dia em blocos (lote + passo), executados em sequência com a mensagem pronta e atalhos de teclado |
+| **Comercial · Painel** | Meta da semana × realizado (por pessoa e equipe), aderência à régua, mês com projeção, funil com taxas de referência e reuniões da semana; briefing do gestor IA para quem está no gestor |
+| **Comercial · Hoje** | Toques do dia em blocos (prioridades do gestor IA, lotes, fora de lote, avulsas), executados em sequência com a mensagem pronta e atalhos de teclado |
 | **Comercial · Lotes** | Lotes de prospecção: leads que começam juntos numa terça e recebem cada toque no mesmo dia |
 | **Comercial · Buscador** | Busca empresas no Google Places, confere o WhatsApp (Evolution) e traz para a base ou direto para um lote, sem duplicar |
 | **Comercial · Pipeline** | O CRM: funil kanban, tabela de toques, agenda e alertas; ganho com plano |
@@ -86,12 +86,18 @@ migrations/043_radar_limpeza_encerrados.sql
 | `049_comercial_buscador_leads.sql` | Buscador de leads: buscas, resultados, descartados, `crm_leads.google_place_id`, etapa "Na base", limite diário e as funções de adicionar / descartar |
 | `047_comercial_reunioes_metas.sql` | Reuniões (confirmação D-1/2h, no-show, remarcação), metas da semana e do mês, funções `crm_desempenho`, `crm_realizado_semana` e `crm_respostas_por_passo` |
 | `048_comercial_seed_advocacia.sql` | Segmento Advocacia (playbook, planos, régua "Lote Advocacia", mensagens) e funil Prospecção |
+| `050_comercial_gestor_ia.sql` | Gestor comercial IA: `crm_briefings`, origem/prioridade/motivo das tarefas, `app_settings.gestor_ia_usuarios` e as funções `crm_resumo_gestor` (leitura) e `crm_publicar_briefing` (escrita) |
 
-Ordem: 044 → 045 → 046 → 048 → 047 → 049 (a 047 não depende da 048).
+Ordem: 044 → 045 → 046 → 048 → 047 → 049 → 050 (a 047 não depende da 048).
 
 **Buscador (049)**: além da migration, publique a Edge Function `nexla-buscador-leads` e cadastre em
 Edge Functions › Secrets: `GOOGLE_PLACES_API_KEY`, `EVOLUTION_URL`, `EVOLUTION_APIKEY` e `EVOLUTION_INSTANCE`.
 Admin vê a tela; para liberar a outra pessoa: `insert into nexla_tela_acesso (user_id, tela) values ('<uuid>', 'com-buscador');` Plano completo em `docs/PLANO_COMERCIAL.md`.
+
+**Gestor IA (050)**: depois da migration, em Configurações › Gestor comercial IA marque quem recebe o
+briefing (ou `update app_settings set gestor_ia_usuarios = array['<uuid>']::uuid[] where id = 1;`).
+O Claude usa só `select crm_resumo_gestor(current_date - 1);` e `select crm_publicar_briefing('{...}'::jsonb);`
+(formato em `docs/FASE_4_GESTOR_IA.md`). Tarefa para quem não está na lista é recusada.
 
 ### Desenvolvimento
 

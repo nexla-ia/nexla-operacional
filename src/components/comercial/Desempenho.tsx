@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BarChart3, Users, Shapes, Layers, ListOrdered, Trophy, RefreshCw, Loader2 } from 'lucide-react'
+import { BarChart3, Users, Shapes, Layers, ListOrdered, Trophy, RefreshCw, Loader2, Sparkles } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
   CrmCadence, CrmDesempenhoLinha, CrmFunnel, CrmLead, CrmLote, CrmProfile, CrmRespostaPasso, CrmSegment, CrmStage,
 } from '../../lib/types'
 import { addDias, canalOf, fmtBRLCompact, fmtDataBR, hojeISO } from '../crm/constants'
 import DesempenhoCRM, { type Periodo } from '../crm/Desempenho'
-import { buscarTodos, carregarEu, comercialDisponivel, type Eu } from './dados'
+import { buscarTodos, carregarEu, comercialDisponivel, diaSemana, type Eu } from './dados'
 import { TAXAS_FUNIL, aderencia, inicioDoMes, taxa, ticketMedio } from './metas'
 import { labelD } from './constants'
 import { DICAS, GUIAS, useGuia } from './guias'
+import { feitasDoDia, souGestorIa, tarefasDoGestor } from './gestor'
 import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela, filtroCls } from './ui'
 
 type Aba = 'vendedor' | 'segmento' | 'lote' | 'passo'
@@ -112,6 +113,19 @@ export default function Desempenho({ role }: { role: 'admin' | 'operator' }) {
   const segPorId   = useMemo(() => new Map(segmentos.map(s => [s.id, s])), [segmentos])
   const lotePorId  = useMemo(() => new Map(lotes.map(l => [l.id, l])), [lotes])
   const guia = useGuia('com-desempenho')
+  // Gestor IA: feitas ÷ criadas por dia, só para quem está no gestor (some sem a 050)
+  const [gestor, setGestor] = useState<{ dia: string; criadas: number; feitas: number; pct: number | null }[] | null>(null)
+  useEffect(() => {
+    let vivo = true
+    souGestorIa().then(async ok => {
+      if (!ok) return
+      const de = addDias(hoje, -6)
+      const ts = await tarefasDoGestor(de, hoje)
+      if (!vivo) return
+      setGestor(Array.from({ length: 7 }, (_, i) => addDias(de, i)).reverse().map(dia => ({ dia, ...feitasDoDia(ts, dia) })))
+    })
+    return () => { vivo = false }
+  }, [hoje])
 
   if (loading) return <Carregando />
 
@@ -150,6 +164,7 @@ export default function Desempenho({ role }: { role: 'admin' | 'operator' }) {
 
       {aba === 'vendedor' && (
         <>
+          {gestor && <TarefasDoGestor dias={gestor} />}
           {medicaoOk && (
             <Bloco titulo={isAdmin ? 'Prospecção por vendedor' : 'Sua prospecção'}>
               {vendedores.length === 0 ? (
@@ -356,6 +371,35 @@ function Bloco({ titulo, nota, children }: { titulo: string; nota?: string; chil
       <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-400">{titulo}</p>
       {nota && <p className="text-slate-500 text-[11px] mt-1">{nota}</p>}
       <div className="mt-4">{children}</div>
+    </div>
+  )
+}
+
+// ── Gestor IA: tarefas feitas no dia ──────────────────────────────────────────
+
+function TarefasDoGestor({ dias }: { dias: { dia: string; criadas: number; feitas: number; pct: number | null }[] }) {
+  const [hoje, ...anteriores] = dias
+  const cor = (p: number | null) => (p === null ? 'text-slate-500' : p >= 80 ? 'text-emerald-300' : p >= 50 ? 'text-amber-300' : 'text-red-300')
+  return (
+    <div className="p-5 rounded-2xl bg-violet-500/[0.04] border border-violet-500/20" title={DICAS.tarefasGestor}>
+      <p className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-violet-300">
+        <Sparkles className="w-3.5 h-3.5" /> Tarefas do gestor feitas no dia
+      </p>
+      <div className="flex flex-wrap items-end gap-6 mt-3">
+        <div>
+          <p className={`text-2xl font-bold tabular-nums ${cor(hoje.pct)}`}>{hoje.pct === null ? '—' : `${hoje.pct}%`}</p>
+          <p className="text-slate-400 text-[11px]">hoje · {hoje.feitas} de {hoje.criadas}</p>
+        </div>
+        <div className="flex gap-3">
+          {anteriores.map(d => (
+            <div key={d.dia} className="text-center min-w-[44px]">
+              <p className={`text-sm font-semibold tabular-nums ${cor(d.pct)}`}>{d.pct === null ? '—' : `${d.pct}%`}</p>
+              <p className="text-slate-500 text-[10px]">{diaSemana(d.dia)} {d.dia.slice(8, 10)}</p>
+              <p className="text-slate-600 text-[10px] tabular-nums">{d.feitas}/{d.criadas}</p>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

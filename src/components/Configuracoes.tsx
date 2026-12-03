@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import LimiteBuscadorConfig from './comercial/LimiteBuscadorConfig'
+import GestorIaConfig from './comercial/GestorIaConfig'
 
 interface ExchangeRate {
   ask:       number
@@ -325,6 +326,7 @@ export default function Configuracoes() {
 
       {/* Buscador de leads (migration 049) */}
       <LimiteBuscadorConfig />
+      <GestorIaConfig />
 
     </div>
   )

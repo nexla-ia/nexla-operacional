@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   X, Copy, MessageCircle, Phone, Instagram, Check, PhoneOff, Reply, PauseCircle, Ban, SkipForward,
-  Building2, MapPin, Loader2, Lightbulb, AlertTriangle, ArrowRight, PartyPopper, Megaphone,
+  Building2, MapPin, Loader2, Lightbulb, AlertTriangle, ArrowRight, PartyPopper, Megaphone, Sparkles,
 } from 'lucide-react'
 import type { CrmLead, CrmTask, CrmSegment, CrmTemplate, CrmStage } from '../../lib/types'
 import { canalOf, soDigitos } from '../crm/constants'
@@ -78,7 +78,9 @@ export default function Sequencia({
   const alt    = atual ? templateAlternativo(templates, atual) : null
   const usado  = modoAlt && alt ? alt : tpl
   const ehInstrucao = !!usado && !usado.corpo.trim()
-  const mensagemBase = usado && !ehInstrucao ? renderizar(usado.corpo, vars) : (atual?.descricao ?? '')
+  // Tarefa do gestor IA: a descrição é o motivo (aparece à parte), não a mensagem
+  const doGestor = atual?.origem === 'gestor_ia'
+  const mensagemBase = usado && !ehInstrucao ? renderizar(usado.corpo, vars) : (doGestor ? '' : atual?.descricao ?? '')
   const chave  = atual ? `${atual.id}${modoAlt ? ':alt' : ''}` : ''
   const mensagem = editado[chave] ?? mensagemBase
   const vazias = usado ? variaveisVazias(usado.corpo, vars) : []
@@ -265,6 +267,13 @@ export default function Sequencia({
                   {modoAlt && alt ? alt.titulo : atual.titulo}
                 </span>
               </div>
+
+              {doGestor && (atual.motivo || atual.descricao) && (
+                <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-violet-500/10 border border-violet-500/25 text-violet-100 text-xs">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-violet-300" />
+                  <span><span className="font-semibold">Gestor IA:</span> {atual.motivo || atual.descricao}</span>
+                </div>
+              )}
 
               {modoAlt && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs">

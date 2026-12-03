@@ -16,6 +16,8 @@ import { dataHoraISO, reunioesDoPeriodo, reunioesDisponivel, type ReuniaoComLead
 import type { Mudancas } from './fluxo'
 import { confirmacaoDoLead } from './templates'
 import ReuniaoCard from './ReuniaoCard'
+import BriefingCard from './BriefingCard'
+import { souGestorIa } from './gestor'
 import MetasModal from './MetasModal'
 import { DICAS, DICAS_META, GUIAS, useGuia } from './guias'
 import { Carregando, MigrationPendente, ErroBanner, Cabecalho, Vazio, GuiaDaTela } from './ui'
@@ -126,6 +128,13 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
 
   const ctx = { stages, autor: me?.nome ?? null }
   const guia = useGuia('com-painel')
+  // Briefing do gestor IA: só para quem está em gestor_ia_usuarios (some sem a 050)
+  const [gestor, setGestor] = useState(false)
+  useEffect(() => {
+    let vivo = true
+    souGestorIa().then(v => { if (vivo) setGestor(v) })
+    return () => { vivo = false }
+  }, [])
 
   function aplicarReuniao(m: Mudancas) {
     if (m.erro) setErro('Erro ao salvar a reunião: ' + m.erro)
@@ -159,6 +168,8 @@ export default function Painel({ role }: { role: 'admin' | 'operator' }) {
           </button>
         )}
       </Cabecalho>
+
+      {gestor && <BriefingCard />}
 
       <GuiaDaTela estado={guia} guia={GUIAS['com-painel']} />
 

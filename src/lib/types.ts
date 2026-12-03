@@ -186,6 +186,30 @@ export interface CrmTask {
   resultado?: CrmResultado | null
   // Comercial (migration 047): confirmação / reagendamento da reunião
   reuniao_id?: string | null
+  // Gestor IA (migration 050)
+  origem?:      CrmTaskOrigem
+  prioridade?:  number | null
+  motivo?:      string | null
+  briefing_id?: string | null
+}
+
+/** De onde veio a tarefa: criada à mão, pela régua ou pelo gestor IA (migration 050). */
+export type CrmTaskOrigem = 'manual' | 'regua' | 'gestor_ia'
+
+/** Briefing do gestor comercial IA (migration 050). */
+export interface CrmBriefing {
+  id:            string
+  dia:           string
+  tipo:          'diario' | 'semanal'
+  titulo:        string
+  /** Markdown. */
+  conteudo:      string
+  foco_segmento: string | null
+  metricas:      Record<string, unknown> | null
+  autor:         string
+  lido_em:       string | null
+  created_at:    string
+  updated_at:    string
 }
 
 /** Régua de follow-up: sequência de toques aplicada ao lead. */

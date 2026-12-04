@@ -1,38 +1,47 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
   Search, RefreshCw, Loader2, X, Check, ChevronDown, Briefcase,
-  Copy, CheckCheck, AlertCircle, Calendar, CalendarClock,
+  Copy, CheckCheck, AlertCircle, Calendar, CalendarClock, MessageCircle, Layers,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 
 import { supabase } from '../lib/supabase'
 import { numToMask, formatDate } from '../lib/utils'
+import { PIX_CNPJ, mensagemCobranca, primeiroNome, proximaVariante, type TipoMensagem } from './cobranca/mensagens'
+import { enviosRecentes, rotuloCobrado, NOME_INSTANCIA, type WhatsappEnvio } from './cobranca/envio'
+import EnviarWhatsApp from './cobranca/EnviarWhatsApp'
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
-const PIX_CNPJ = '59.838.572/0001-97'
-
 const MES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']
 
-const MES_ATUAL = (() => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-})()
+const mesISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+const REF_MES_ANTERIOR = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() - 1, 1) })()
+
+const MES_ATUAL    = mesISO(new Date())
+// Só o mês anterior entra: o histórico mais antigo de cobranca_pagamentos está incompleto
+const MES_ANTERIOR = mesISO(REF_MES_ANTERIOR)
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface MensalidadeRow {
   kind: 'mensalidade'
+  id: string
+  /** Chave do status em cobranca_pagamentos (client_id; cliente_nome nos registros antigos). */
   clientId: string
+  clientUuid: string | null
   clienteNome: string
   descricao: string
   valor: number
   dia_vencimento: string
+  /** data_inicio (ou created_at): a parcela do mês anterior só conta se a mensalidade já existia. */
+  inicio: string | null
 }
 
 interface EntradaRow {
   kind: 'entrada'
   id: string
+  clientUuid: string | null
   nomeProjeto: string
   descricao: string
   valor: number
@@ -40,8 +49,39 @@ interface EntradaRow {
   status: 'pendente' | 'recebido'
 }
 
+interface ClienteInfo {
+  id: string
+  nome: string
+  telefone: string | null
+  nome_contato?: string | null
+}
+
 type Row = MensalidadeRow | EntradaRow
 type PagamentoStatus = 'pago' | 'nao_pago'
+
+interface Parcela { mes: string; due: Date; valor: number; eraPromessa: boolean; diff: number }
+
+/** Um card de cobrança: uma parcela, ou duas do mesmo cliente (anterior em atraso + atual). */
+interface ItemCobranca {
+  key: string
+  secao: 'atraso' | 'breve'
+  tipo: TipoMensagem
+  nome: string
+  /** Como chamar o cliente na mensagem. */
+  contato: string
+  descricao: string
+  parcelas: Parcela[]
+  total: number
+  quando: 'hoje' | 'amanhã' | null
+  diasAtraso: number
+  eraPromessa: boolean
+  refId: string
+  mes: string
+  telefone: string
+  row: Row
+  /** A parcela do mês anterior está neste card (mostra "marcar mês anterior como pago"). */
+  temAnterior: boolean
+}
 
 // ── Helpers de vencimento ─────────────────────────────────────────────────────
 
@@ -61,48 +101,16 @@ function daysBetween(from: Date, to: Date) {
   return Math.round(ms / (1000 * 60 * 60 * 24))
 }
 
-// ── Mensagem pronta ───────────────────────────────────────────────────────────
-
-function buildMessage(opts: {
-  nome: string
-  descricao: string
-  valor: number
-  vencimentoLabel: string  // "hoje", "amanhã", "dia 05"
-  dataLabel: string        // "05/05/2026"
-}) {
-  const valorStr = numToMask(opts.valor)
-  return `Olá, ${opts.nome.trim()}! Tudo bem?
-
-Passando para lembrar que sua ${opts.descricao} no valor de R$ ${valorStr} vence ${opts.vencimentoLabel} (${opts.dataLabel}).
-
-Para sua comodidade, segue nossa chave PIX:
-
-🔹 CNPJ: ${PIX_CNPJ}
-
-Após o pagamento, basta nos enviar o comprovante. Qualquer dúvida, estou à disposição!`
+function textoDoItem(item: ItemCobranca, variante: number): string {
+  return mensagemCobranca(item.tipo, variante, {
+    nome:       item.contato,
+    descricao:  item.descricao,
+    parcelas:   item.parcelas.map(p => ({ data: p.due, valor: p.valor })),
+    diasAtraso: item.diasAtraso,
+  })
 }
 
-function buildMessageAtrasado(opts: {
-  nome: string
-  descricao: string
-  valor: number
-  dataLabel: string        // "05/05/2026"
-  diasAtraso: number
-}) {
-  const valorStr = numToMask(opts.valor)
-  const tempo = opts.diasAtraso === 1 ? '1 dia' : `${opts.diasAtraso} dias`
-  return `Olá, ${opts.nome.trim()}! Tudo bem?
-
-Passando para te lembrar de um pagamento que ficou em aberto: a ${opts.descricao} de R$ ${valorStr}, com vencimento em ${opts.dataLabel} (${tempo} atrás).
-
-Imagino que possa ter passado batido — acontece! Se já fez o pagamento, é só me enviar o comprovante que eu confirmo por aqui.
-
-Caso ainda não tenha pago, segue nossa chave PIX:
-
-🔹 CNPJ: ${PIX_CNPJ}
-
-Se precisar de mais tempo ou reagendar pra outra data, é só me falar. Qualquer dúvida estou à disposição!`
-}
+const diasTxt = (n: number) => (n === 1 ? '1 dia' : `${n} dias`)
 
 // ── Botão de copiar ───────────────────────────────────────────────────────────
 
@@ -232,8 +240,18 @@ export default function Cobranca() {
   const [search, setSearch]     = useState('')
   const [statuses, setStatuses] = useState<Record<string, PagamentoStatus>>({})
   const [promessas, setPromessas] = useState<Record<string, string>>({})  // client_id -> data ISO
+  const [statusesAnt, setStatusesAnt]   = useState<Record<string, PagamentoStatus>>({})
+  const [promessasAnt, setPromessasAnt] = useState<Record<string, string>>({})
+  const [clientes, setClientes] = useState<Record<string, ClienteInfo>>({})
+  /** null = migration 052 ainda não rodou (o envio pelo WhatsApp fica desligado). */
+  const [envios, setEnvios]     = useState<WhatsappEnvio[] | null>(null)
   const [userId, setUserId]     = useState<string | null>(null)
   const [adiarFor, setAdiarFor] = useState<MensalidadeRow | null>(null)
+  const [enviarItem, setEnviarItem] = useState<ItemCobranca | null>(null)
+
+  const carregarEnvios = useCallback(async () => {
+    setEnvios(await enviosRecentes(REF_MES_ANTERIOR.toISOString()))
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -244,33 +262,49 @@ export default function Cobranca() {
       { data: mensalidades },
       { data: entries },
       { data: pagamentos },
+      { data: cls },
     ] = await Promise.all([
       supabase.from('mensalidades').select('*').eq('status', 'ativo').order('cliente_nome'),
       supabase.from('project_entries').select('*').order('nome_projeto'),
-      supabase.from('cobranca_pagamentos').select('client_id, status, data_prometida').eq('mes', MES_ATUAL),
+      supabase.from('cobranca_pagamentos').select('client_id, mes, status, data_prometida').in('mes', [MES_ANTERIOR, MES_ATUAL]),
+      supabase.from('clients').select('*'),
+      carregarEnvios(),
     ])
 
     const statusMap: Record<string, PagamentoStatus> = {}
     const promessaMap: Record<string, string> = {}
+    const statusAntMap: Record<string, PagamentoStatus> = {}
+    const promessaAntMap: Record<string, string> = {}
     for (const p of pagamentos ?? []) {
-      statusMap[p.client_id] = p.status as PagamentoStatus
-      if (p.data_prometida) promessaMap[p.client_id] = p.data_prometida as string
+      const atual = p.mes === MES_ATUAL
+      ;(atual ? statusMap : statusAntMap)[p.client_id] = p.status as PagamentoStatus
+      if (p.data_prometida) (atual ? promessaMap : promessaAntMap)[p.client_id] = p.data_prometida as string
     }
     setStatuses(statusMap)
     setPromessas(promessaMap)
+    setStatusesAnt(statusAntMap)
+    setPromessasAnt(promessaAntMap)
+
+    const clMap: Record<string, ClienteInfo> = {}
+    for (const c of cls ?? []) clMap[c.id] = { id: c.id, nome: c.nome ?? '', telefone: c.telefone ?? null, nome_contato: c.nome_contato ?? null }
+    setClientes(clMap)
 
     const built: Row[] = [
       ...(mensalidades ?? []).map(m => ({
         kind:           'mensalidade' as const,
+        id:             String(m.id),
         clientId:       m.client_id ?? m.cliente_nome,
+        clientUuid:     (m.client_id as string | null) ?? null,
         clienteNome:    m.cliente_nome ?? '',
         descricao:      m.descricao ?? 'Mensalidade',
         valor:          m.valor ?? 0,
         dia_vencimento: String(m.dia_vencimento ?? ''),
+        inicio:         ((m.data_inicio ?? m.created_at) as string | null) ?? null,
       })),
       ...(entries ?? []).map(e => ({
         kind:        'entrada' as const,
         id:          e.id,
+        clientUuid:  (e.client_id as string | null) ?? null,
         nomeProjeto: e.nome_projeto ?? 'Projeto',
         descricao:   e.descricao ?? '',
         valor:       e.valor ?? 0,
@@ -280,22 +314,24 @@ export default function Cobranca() {
     ]
     setRows(built)
     setLoading(false)
-  }, [])
+  }, [carregarEnvios])
 
   useEffect(() => { load() }, [load])
 
-  async function changeStatus(clientId: string, status: PagamentoStatus) {
+  async function changeStatus(clientId: string, status: PagamentoStatus, mes: string = MES_ATUAL) {
     if (!userId) return
-    setStatuses((prev: Record<string, PagamentoStatus>) => ({ ...prev, [clientId]: status }))
+    const setSt = mes === MES_ATUAL ? setStatuses : setStatusesAnt
+    const setPr = mes === MES_ATUAL ? setPromessas : setPromessasAnt
+    setSt((prev: Record<string, PagamentoStatus>) => ({ ...prev, [clientId]: status }))
     const payload: { user_id: string; client_id: string; mes: string; status: PagamentoStatus; data_prometida?: null } =
-      { user_id: userId, client_id: clientId, mes: MES_ATUAL, status }
+      { user_id: userId, client_id: clientId, mes, status }
     if (status === 'pago') payload.data_prometida = null
     const { error } = await supabase.from('cobranca_pagamentos').upsert(
       payload,
       { onConflict: 'user_id,client_id,mes' }
     )
-    if (error) setStatuses((prev: Record<string, PagamentoStatus>) => { const n = { ...prev }; delete n[clientId]; return n })
-    if (status === 'pago') setPromessas((prev: Record<string, string>) => { const n = { ...prev }; delete n[clientId]; return n })
+    if (error) setSt((prev: Record<string, PagamentoStatus>) => { const n = { ...prev }; delete n[clientId]; return n })
+    if (status === 'pago') setPr((prev: Record<string, string>) => { const n = { ...prev }; delete n[clientId]; return n })
   }
 
   async function setPromessa(clientId: string, dataISO: string | null) {
@@ -321,6 +357,19 @@ export default function Cobranca() {
   const hoje    = new Date()
   const amanha  = new Date(hoje); amanha.setDate(amanha.getDate() + 1)
 
+  const clientePorNome = useMemo(() => {
+    const m = new Map<string, ClienteInfo>()
+    for (const c of Object.values(clientes)) m.set(c.nome.trim().toLowerCase(), c)
+    return m
+  }, [clientes])
+
+  /** Último envio bem-sucedido por ref_id (envios já vêm do mais novo para o mais antigo). */
+  const ultimoEnvio = useMemo(() => {
+    const m = new Map<string, WhatsappEnvio>()
+    for (const e of envios ?? []) if (e.status === 'enviado' && e.ref_id && !m.has(e.ref_id)) m.set(e.ref_id, e)
+    return m
+  }, [envios])
+
   const q = search.toLowerCase()
   const filtered = rows.filter(r =>
     r.kind === 'mensalidade'
@@ -331,109 +380,82 @@ export default function Cobranca() {
   const mensRows    = filtered.filter(r => r.kind === 'mensalidade') as MensalidadeRow[]
   const entradaRows = filtered.filter(r => r.kind === 'entrada')     as EntradaRow[]
 
-  // Detecta vencimentos próximos (hoje + amanhã) e atrasados (vencimento já passou e não pago)
-  type Iminente = {
-    key: string
-    quando: 'hoje' | 'amanhã'
-    nome: string
-    descricao: string
-    valor: number
-    dataLabel: string
-    rowRef: MensalidadeRow | EntradaRow
+  // Cards: atrasados (vencimento já passou e não pago) e vencendo hoje / amanhã
+  const itens: ItemCobranca[] = []
+
+  function itemDeParcela(base: Omit<ItemCobranca, 'key' | 'secao' | 'tipo' | 'parcelas' | 'total' | 'quando' | 'diasAtraso' | 'eraPromessa' | 'mes' | 'temAnterior'>,
+                         p: Parcela, temAnterior: boolean): ItemCobranca {
+    const atrasado = p.diff < 0
+    return {
+      ...base,
+      key:         `${base.row.kind === 'mensalidade' ? 'm' : 'e'}-${base.refId}-${p.mes}`,
+      secao:       atrasado ? 'atraso' : 'breve',
+      tipo:        atrasado ? 'atrasado' : p.diff === 0 ? 'vence_hoje' : 'lembrete',
+      parcelas:    [p],
+      total:       p.valor,
+      quando:      atrasado ? null : p.diff === 0 ? 'hoje' : 'amanhã',
+      diasAtraso:  atrasado ? -p.diff : 0,
+      eraPromessa: p.eraPromessa,
+      mes:         p.mes,
+      temAnterior,
+    }
   }
 
-  type Atrasado = {
-    key: string
-    nome: string
-    descricao: string
-    valor: number
-    dataLabel: string
-    diasAtraso: number
-    eraPromessa: boolean
-    rowRef: MensalidadeRow | EntradaRow
-  }
-
-  const iminentes: Iminente[] = []
-  const atrasados: Atrasado[] = []
-
-  rows.forEach(r => {
+  for (const r of rows) {
     if (r.kind === 'mensalidade') {
       const dia = parseInt(r.dia_vencimento)
-      if (!dia) return
-      const status = statuses[r.clientId] ?? 'nao_pago'
-      if (status === 'pago') return
-
-      const promessa = promessas[r.clientId]
-      const due = promessa
-        ? new Date(promessa + 'T12:00:00')
-        : getMensalidadeDueDate(dia, hoje)
-
-      const diff = daysBetween(hoje, due)
-
-      if (diff < 0) {
-        atrasados.push({
-          key: 'm-' + r.clientId,
-          nome: r.clienteNome,
-          descricao: r.descricao,
-          valor: r.valor,
-          dataLabel: due.toLocaleDateString('pt-BR'),
-          diasAtraso: Math.abs(diff),
-          eraPromessa: !!promessa,
-          rowRef: r,
-        })
-      } else if (diff === 0) {
-        iminentes.push({
-          key: 'm-' + r.clientId,
-          quando: 'hoje',
-          nome: r.clienteNome,
-          descricao: r.descricao,
-          valor: r.valor,
-          dataLabel: due.toLocaleDateString('pt-BR'),
-          rowRef: r,
-        })
-      } else if (diff === 1) {
-        iminentes.push({
-          key: 'm-' + r.clientId,
-          quando: 'amanhã',
-          nome: r.clienteNome,
-          descricao: r.descricao,
-          valor: r.valor,
-          dataLabel: due.toLocaleDateString('pt-BR'),
-          rowRef: r,
-        })
+      if (!dia) continue
+      const cli = (r.clientUuid && clientes[r.clientUuid]) || clientePorNome.get(r.clienteNome.trim().toLowerCase()) || null
+      const base = {
+        nome: r.clienteNome, contato: cli?.nome_contato?.trim() || primeiroNome(cli?.nome || r.clienteNome),
+        descricao: r.descricao, refId: r.id, telefone: cli?.telefone ?? '', row: r,
       }
+
+      let atual: Parcela | null = null
+      if ((statuses[r.clientId] ?? 'nao_pago') !== 'pago') {
+        const promessa = promessas[r.clientId]
+        const due = promessa ? new Date(promessa + 'T12:00:00') : getMensalidadeDueDate(dia, hoje)
+        atual = { mes: MES_ATUAL, due, valor: r.valor, eraPromessa: !!promessa, diff: daysBetween(hoje, due) }
+      }
+
+      let anterior: Parcela | null = null
+      const duePrev = getMensalidadeDueDate(dia, REF_MES_ANTERIOR)
+      const jaExistia = !r.inicio || new Date(r.inicio.slice(0, 10) + 'T00:00:00') <= duePrev
+      if (jaExistia && (statusesAnt[r.clientId] ?? 'nao_pago') !== 'pago') {
+        const promessa = promessasAnt[r.clientId]
+        const due = promessa ? new Date(promessa + 'T12:00:00') : duePrev
+        anterior = { mes: MES_ANTERIOR, due, valor: r.valor, eraPromessa: !!promessa, diff: daysBetween(hoje, due) }
+      }
+
+      const atualCobravel = !!atual && atual.diff <= 1
+      if (anterior && anterior.diff < 0 && atual && atualCobravel) {
+        // Duas parcelas do mesmo cliente: um card só
+        itens.push({
+          ...base,
+          key: `m-${r.id}-duas`, secao: 'atraso', tipo: 'duas_parcelas',
+          parcelas: [anterior, atual], total: anterior.valor + atual.valor,
+          quando: null, diasAtraso: -anterior.diff, eraPromessa: anterior.eraPromessa,
+          mes: MES_ATUAL, temAnterior: true,
+        })
+        continue
+      }
+      if (anterior && anterior.diff <= 1) itens.push(itemDeParcela(base, anterior, true))
+      if (atual && atualCobravel) itens.push(itemDeParcela(base, atual, false))
     } else {
-      if (r.status === 'recebido') return
-      if (!r.data) return
+      if (r.status === 'recebido' || !r.data) continue
       const due = new Date(r.data + 'T12:00:00')
       const diff = daysBetween(hoje, due)
-      if (diff < 0) {
-        atrasados.push({
-          key: 'e-' + r.id,
-          nome: r.nomeProjeto,
-          descricao: r.descricao || 'Cobrança',
-          valor: r.valor,
-          dataLabel: due.toLocaleDateString('pt-BR'),
-          diasAtraso: Math.abs(diff),
-          eraPromessa: false,
-          rowRef: r,
-        })
-      } else if (diff === 0 || diff === 1) {
-        iminentes.push({
-          key: 'e-' + r.id,
-          quando: diff === 0 ? 'hoje' : 'amanhã',
-          nome: r.nomeProjeto,
-          descricao: r.descricao || 'Cobrança',
-          valor: r.valor,
-          dataLabel: due.toLocaleDateString('pt-BR'),
-          rowRef: r,
-        })
-      }
+      if (diff > 1) continue
+      const cli = r.clientUuid ? clientes[r.clientUuid] ?? null : null
+      itens.push(itemDeParcela({
+        nome: r.nomeProjeto, contato: cli ? cli.nome_contato?.trim() || primeiroNome(cli.nome) : '',
+        descricao: r.descricao || 'Cobrança', refId: r.id, telefone: cli?.telefone ?? '', row: r,
+      }, { mes: r.data.slice(0, 7), due, valor: r.valor, eraPromessa: false, diff }, false))
     }
-  })
+  }
 
-  iminentes.sort((a, b) => (a.quando === b.quando ? 0 : a.quando === 'hoje' ? -1 : 1))
-  atrasados.sort((a, b) => b.diasAtraso - a.diasAtraso)
+  const atrasados = itens.filter(i => i.secao === 'atraso').sort((a, b) => b.diasAtraso - a.diasAtraso)
+  const iminentes = itens.filter(i => i.secao === 'breve').sort((a, b) => (a.quando === b.quando ? 0 : a.quando === 'hoje' ? -1 : 1))
 
   const venceHojeCount   = iminentes.filter(i => i.quando === 'hoje').length
   const venceAmanhaCount = iminentes.filter(i => i.quando === 'amanhã').length
@@ -445,6 +467,23 @@ export default function Cobranca() {
 
   const mesNome = MES_NOME[hoje.getMonth()]
   const ano     = hoje.getFullYear()
+
+  const varianteDe = (item: ItemCobranca) => proximaVariante(item.refId, ultimoEnvio.get(item.refId)?.variante)
+  const cobradoDe = (item: ItemCobranca) => {
+    const u = ultimoEnvio.get(item.refId)
+    return u && item.parcelas.some(p => p.mes === u.mes) ? u : null
+  }
+
+  const cardProps = (item: ItemCobranca) => ({
+    item,
+    variante:   varianteDe(item),
+    cobrado:    cobradoDe(item),
+    envioOk:    envios !== null,
+    onEnviar:   () => setEnviarItem(item),
+    onAnteriorPago: item.row.kind === 'mensalidade' && item.temAnterior
+      ? () => changeStatus((item.row as MensalidadeRow).clientId, 'pago', MES_ANTERIOR)
+      : undefined,
+  })
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -500,7 +539,7 @@ export default function Cobranca() {
                 Cobrança <span className="italic text-slate-300/80" style={{ fontVariationSettings: '"opsz" 96, "SOFT" 80' }}>gentil</span>
               </h2>
               <p className="text-slate-300/70 text-xs mt-1.5">
-                mensagem tranquila com lembrete e abertura pra reagendar
+                mensagem tranquila com lembrete e abertura pra reagendar · inclui a parcela de {MES_NOME[REF_MES_ANTERIOR.getMonth()].toLowerCase()} em aberto
               </p>
             </div>
             <div className="text-right">
@@ -511,7 +550,7 @@ export default function Cobranca() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {atrasados.map(a => (
-              <AtrasadoCard key={a.key} item={a} />
+              <CobrancaCard key={a.key} {...cardProps(a)} />
             ))}
           </div>
         </section>
@@ -530,7 +569,7 @@ export default function Cobranca() {
                 Hora de <span className="italic text-slate-300/80" style={{ fontVariationSettings: '"opsz" 96, "SOFT" 80' }}>cobrar</span>
               </h2>
               <p className="text-slate-300/70 text-xs mt-1.5">
-                copie a mensagem com o PIX e envie pra cada cliente
+                copie a mensagem ou envie pelo WhatsApp, um cliente por vez
               </p>
             </div>
             <div className="text-right">
@@ -541,7 +580,7 @@ export default function Cobranca() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {iminentes.map(i => (
-              <IminenteCard key={i.key} item={i} />
+              <CobrancaCard key={i.key} {...cardProps(i)} />
             ))}
           </div>
         </section>
@@ -696,6 +735,26 @@ export default function Cobranca() {
           onSave={(dataISO) => setPromessa(adiarFor.clientId, dataISO)}
           onClear={() => setPromessa(adiarFor.clientId, null)}
           onClose={() => setAdiarFor(null)}
+        />
+      )}
+
+      {enviarItem && (
+        <EnviarWhatsApp
+          titulo={enviarItem.nome}
+          subtitulo={enviarItem.parcelas.length > 1
+            ? `2 parcelas · R$ ${numToMask(enviarItem.total)} no total`
+            : `${enviarItem.descricao} · R$ ${numToMask(enviarItem.total)}`}
+          telefoneInicial={enviarItem.telefone}
+          refId={enviarItem.refId}
+          mes={enviarItem.mes}
+          varianteInicial={varianteDe(enviarItem)}
+          gerarTexto={v => textoDoItem(enviarItem, v)}
+          onEnviado={envio => {
+            if (envio) setEnvios(cur => [envio, ...(cur ?? [])])
+            else carregarEnvios()
+            setEnviarItem(null)
+          }}
+          onClose={() => setEnviarItem(null)}
         />
       )}
     </div>
@@ -878,51 +937,70 @@ function CopyableValue({ value, label }: { value: string; label?: string }) {
   )
 }
 
-function AtrasadoCard({ item }: { item: {
-  key: string
-  nome: string
-  descricao: string
-  valor: number
-  dataLabel: string
-  diasAtraso: number
-  eraPromessa: boolean
-  rowRef: MensalidadeRow | EntradaRow
-}}) {
-  const message = buildMessageAtrasado({
-    nome:       item.nome,
-    descricao:  item.descricao,
-    valor:      item.valor,
-    dataLabel:  item.dataLabel,
-    diasAtraso: item.diasAtraso,
-  })
+function CobrancaCard({ item, variante, cobrado, envioOk, onEnviar, onAnteriorPago }: {
+  item:      ItemCobranca
+  variante:  number
+  cobrado:   WhatsappEnvio | null
+  envioOk:   boolean
+  onEnviar:  () => void
+  onAnteriorPago?: () => Promise<void>
+}) {
   const [showPreview, setShowPreview] = useState(false)
+  const [marcando, setMarcando] = useState(false)
+  const message = textoDoItem(item, variante)
+  const duas    = item.parcelas.length > 1
+  const atraso  = item.secao === 'atraso'
+  const isHoje  = item.quando === 'hoje'
+  const p1      = item.parcelas[0]
+
+  const tom = atraso
+    ? { borda: 'border-rose-500/25 ring-1 ring-rose-500/10', icone: 'bg-rose-500/15 ring-1 ring-rose-500/25', txt: 'text-rose-300' }
+    : isHoje
+      ? { borda: 'border-amber-500/25 ring-1 ring-amber-500/10', icone: 'bg-amber-500/15 ring-1 ring-amber-500/25', txt: 'text-amber-300' }
+      : { borda: 'border-white/[0.07]', icone: 'bg-indigo-500/10 ring-1 ring-indigo-500/20', txt: 'text-indigo-300' }
+
+  const Icone = duas ? Layers : atraso || isHoje ? AlertCircle : Calendar
 
   return (
-    <div className="bg-[#0a0c11] border border-rose-500/25 ring-1 ring-rose-500/10 rounded-2xl p-6 transition-colors">
+    <div className={`bg-[#0a0c11] border rounded-2xl p-6 transition-colors ${tom.borda}`}>
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className="shrink-0 w-10 h-10 rounded-xl bg-rose-500/15 ring-1 ring-rose-500/25 flex items-center justify-center">
-            <AlertCircle className="w-4 h-4 text-rose-300" />
+          <div className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${tom.icone}`}>
+            <Icone className={`w-4 h-4 ${tom.txt}`} />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-rose-300">
-              {item.eraPromessa ? 'prometido' : 'vencido'} em {item.dataLabel}
-              <span className="ml-2 text-rose-300/70 normal-case tracking-normal">
-                · há {item.diasAtraso === 1 ? '1 dia' : `${item.diasAtraso} dias`}
-              </span>
+            <p className={`text-[10px] font-mono uppercase tracking-[0.25em] ${tom.txt}`}>
+              {duas
+                ? <>2 parcelas · R$ {numToMask(item.total)} no total</>
+                : atraso
+                  ? <>{item.eraPromessa ? 'prometido' : 'vencido'} em {p1.due.toLocaleDateString('pt-BR')}
+                      <span className="ml-2 text-rose-300/70 normal-case tracking-normal">· há {diasTxt(item.diasAtraso)}</span></>
+                  : <>vence {item.quando} · {p1.due.toLocaleDateString('pt-BR')}</>}
             </p>
             <h3 className="font-display text-xl text-white tracking-tight mt-1 leading-tight truncate"
                 style={{ fontVariationSettings: '"opsz" 24, "SOFT" 40' }}>
               {item.nome}
             </h3>
             <p className="text-slate-300/70 text-xs mt-1 truncate">{item.descricao}</p>
+            {duas && (
+              <ul className="mt-2 space-y-0.5">
+                {item.parcelas.map(p => (
+                  <li key={p.mes} className="text-[11px] text-slate-300/80 font-mono">
+                    · {p.due.toLocaleDateString('pt-BR')} — R$ {numToMask(p.valor)}{' '}
+                    <span className={p.diff < 0 ? 'text-rose-300/80' : 'text-amber-300/80'}>
+                      {p.diff < 0 ? `em atraso há ${diasTxt(-p.diff)}` : p.diff === 0 ? 'vence hoje' : 'vence amanhã'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
         <div className="text-right shrink-0">
-          <p className="font-display text-2xl text-rose-200"
+          <p className={`font-display text-2xl text-rose-200`}
              style={{ fontVariationSettings: '"opsz" 48, "SOFT" 30' }}>
             <span className="text-slate-300/60 text-xs font-mono mr-1">R$</span>
-            <span className="font-numeric">{numToMask(item.valor)}</span>
+            <span className="font-numeric">{numToMask(item.total)}</span>
           </p>
         </div>
       </div>
@@ -933,84 +1011,34 @@ function AtrasadoCard({ item }: { item: {
         </pre>
       )}
 
-      <div className="flex items-center gap-2 pt-3 border-t border-white/[0.05]">
-        <CopyButton message={message} label="copiar mensagem" />
-        <button onClick={() => setShowPreview(p => !p)}
-          className="text-[11px] font-mono uppercase tracking-wider text-slate-300/70 hover:text-white px-3 py-1.5 rounded-full border border-white/[0.06] hover:border-white/15 transition-colors">
-          {showPreview ? 'ocultar' : 'ver mensagem'}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function IminenteCard({ item }: { item: {
-  key: string
-  quando: 'hoje' | 'amanhã'
-  nome: string
-  descricao: string
-  valor: number
-  dataLabel: string
-  rowRef: MensalidadeRow | EntradaRow
-}}) {
-  const isHoje = item.quando === 'hoje'
-  const message = buildMessage({
-    nome:            item.nome,
-    descricao:       item.descricao,
-    valor:           item.valor,
-    vencimentoLabel: isHoje ? 'hoje' : 'amanhã',
-    dataLabel:       item.dataLabel,
-  })
-  const [showPreview, setShowPreview] = useState(false)
-
-  return (
-    <div className={`bg-[#0a0c11] border rounded-2xl p-6 transition-colors
-      ${isHoje
-        ? 'border-amber-500/25 ring-1 ring-amber-500/10'
-        : 'border-white/[0.07]'}`}>
-
-      <div className="flex items-start justify-between gap-3 mb-4">
-        <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center
-            ${isHoje ? 'bg-amber-500/15 ring-1 ring-amber-500/25' : 'bg-indigo-500/10 ring-1 ring-indigo-500/20'}`}>
-            {isHoje
-              ? <AlertCircle className="w-4 h-4 text-amber-300" />
-              : <Calendar    className="w-4 h-4 text-indigo-300" />}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className={`text-[10px] font-mono uppercase tracking-[0.25em]
-              ${isHoje ? 'text-amber-300' : 'text-indigo-300'}`}>
-              vence {item.quando} · {item.dataLabel}
-            </p>
-            <h3 className="font-display text-xl text-white tracking-tight mt-1 leading-tight truncate"
-                style={{ fontVariationSettings: '"opsz" 24, "SOFT" 40' }}>
-              {item.nome}
-            </h3>
-            <p className="text-slate-300/70 text-xs mt-1 truncate">{item.descricao}</p>
-          </div>
-        </div>
-        <div className="text-right shrink-0">
-          <p className="font-display text-2xl text-rose-200"
-             style={{ fontVariationSettings: '"opsz" 48, "SOFT" 30' }}>
-            <span className="text-slate-300/60 text-xs font-mono mr-1">R$</span>
-            <span className="font-numeric">{numToMask(item.valor)}</span>
-          </p>
-        </div>
-      </div>
-
-      {/* Preview da mensagem (toggle) */}
-      {showPreview && (
-        <pre className="text-slate-300/85 text-xs font-mono whitespace-pre-wrap leading-relaxed bg-white/[0.02] border border-white/[0.05] rounded-xl px-4 py-3 mb-3 max-h-48 overflow-y-auto">
-{message}
-        </pre>
+      {cobrado && (
+        <p className="text-emerald-300/90 text-[11px] font-mono mb-2 flex items-center gap-1.5">
+          <CheckCheck className="w-3 h-3" /> {rotuloCobrado(cobrado.criado_em)} · {NOME_INSTANCIA}
+        </p>
       )}
 
-      <div className="flex items-center gap-2 pt-3 border-t border-white/[0.05]">
+      <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/[0.05]">
         <CopyButton message={message} label="copiar mensagem" />
+        <button onClick={onEnviar} disabled={!envioOk}
+          title={envioOk ? `Enviar pelo WhatsApp (${NOME_INSTANCIA})` : 'Configuração pendente: rode a migration 052_whatsapp_envios.sql'}
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-mono uppercase tracking-wider transition-all
+            bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed">
+          <MessageCircle className="w-3 h-3" /> enviar pelo whatsapp
+        </button>
         <button onClick={() => setShowPreview(p => !p)}
           className="text-[11px] font-mono uppercase tracking-wider text-slate-300/70 hover:text-white px-3 py-1.5 rounded-full border border-white/[0.06] hover:border-white/15 transition-colors">
           {showPreview ? 'ocultar' : 'ver mensagem'}
         </button>
+        {onAnteriorPago && (
+          <button disabled={marcando}
+            onClick={async () => {
+              if (!confirm(`Marcar a parcela de ${MES_NOME[REF_MES_ANTERIOR.getMonth()].toLowerCase()} de ${item.nome} como paga?`)) return
+              setMarcando(true); await onAnteriorPago(); setMarcando(false)
+            }}
+            className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-300/70 hover:text-emerald-200 px-3 py-1.5 rounded-full border border-white/[0.06] hover:border-emerald-500/30 transition-colors disabled:opacity-50">
+            <Check className="w-3 h-3" /> marcar {MES_NOME[REF_MES_ANTERIOR.getMonth()].toLowerCase()} como pago
+          </button>
+        )}
       </div>
     </div>
   )

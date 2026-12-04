@@ -36,6 +36,8 @@ export interface Client {
   cidade: string
   estado: string
   observacoes: string
+  /** Como chamar o cliente nas mensagens de cobrança (migration 052). */
+  nome_contato?: string | null
   ativo?: boolean
 }
 

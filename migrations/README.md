@@ -37,6 +37,16 @@ der erro de permissão no schema `storage`, rode o arquivo até a seção "Stora
    - INSERT (with check), UPDATE e DELETE: `bucket_id = 'comercial-materiais' and public.nexla_is_admin()`
 4. Nenhuma policy para `anon` e nunca marque o bucket como público: quem não tem login só abre por URL assinada.
 
+## 052 — Edge Function de envio pelo WhatsApp (Cobranças)
+
+Depois de rodar `052_whatsapp_envios.sql`:
+
+1. **Edge Functions → Secrets**: crie `EVOLUTION_INSTANCE_COBRANCA` com o nome exato da instância **Nexla Tech**
+   na Evolution. `EVOLUTION_URL` e `EVOLUTION_APIKEY` já existem (Buscador). Sem essa Secret a função só usa
+   `EVOLUTION_INSTANCE` se o nome dela for "Nexla Tech"; senão recusa o envio.
+2. Publique a função: `supabase functions deploy nexla-whatsapp-enviar` (com verificação de JWT ligada).
+3. Teste mandando para o seu próprio número a partir de um card da tela Cobranças.
+
 ## Convenção de nomes
 
 ```

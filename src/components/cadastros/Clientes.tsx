@@ -131,6 +131,8 @@ function fromDB(r: Record<string, unknown>): Client {
     cpf_cnpj: (r.cpf_cnpj as string) ?? '', tipo: (r.tipo as 'PF' | 'PJ') ?? 'PF',
     cidade: (r.cidade as string) ?? '', estado: (r.estado as string) ?? '',
     observacoes: (r.observacoes as string) ?? '',
+    // Migration 052: só vem quando a coluna existe
+    ...('nome_contato' in r ? { nome_contato: (r.nome_contato as string | null) ?? '' } : {}),
     ativo: r.ativo !== undefined ? (r.ativo as boolean) : true,
   }
 }
@@ -372,16 +374,18 @@ function ChurnPanel({ active, churned, events, onReactivate }: {
 
 // ── ClientModal ────────────────────────────────────────────────────────────────
 
-function ClientModal({ initial, editing, onSave, onClose }: {
+function ClientModal({ initial, editing, comContato, onSave, onClose }: {
   initial: Omit<Client, 'id' | 'ativo'>
   editing: boolean
+  /** clients.nome_contato existe (migration 052). */
+  comContato: boolean
   onSave: (d: Omit<Client, 'id' | 'ativo'>) => Promise<void>
   onClose: () => void
 }) {
   const [form, setForm]             = useState(initial)
   const [saving, setSaving]         = useState(false)
   const [cnpjLookup, setCnpjLookup] = useState<'idle' | 'loading' | 'error'>('idle')
-  const set = (k: keyof typeof EMPTY, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = (k: keyof typeof EMPTY | 'nome_contato', v: string) => setForm(f => ({ ...f, [k]: v }))
 
   async function handleCNPJLookup() {
     setCnpjLookup('loading')
@@ -465,6 +469,13 @@ function ClientModal({ initial, editing, onSave, onClose }: {
                 onChange={e => set('telefone', maskPhone(e.target.value))} />
             </div>
           </div>
+          {comContato && (
+            <div>
+              <label className={labelCls}>Como chamar na mensagem</label>
+              <input className={inputCls} placeholder="Ex.: Sidnei (vazio = primeiro nome do cliente)"
+                value={form.nome_contato ?? ''} onChange={e => set('nome_contato', e.target.value)} />
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div className="col-span-2">
               <label className={labelCls}>Cidade</label>
@@ -507,6 +518,7 @@ export default function Clientes({ readOnly = false, onClientCreated }: { readOn
   const [modal, setModal]             = useState(false)
   const [editId, setEditId]           = useState<string | null>(null)
   const [initial, setInitial]         = useState<Omit<Client, 'id' | 'ativo'>>(EMPTY)
+  const [comContato, setComContato]   = useState(false)
 
   useEffect(() => { load() }, [])
 
@@ -517,6 +529,7 @@ export default function Clientes({ readOnly = false, onClientCreated }: { readOn
       supabase.from('churn_events').select('*').order('data_churn', { ascending: false }),
     ])
     const all = clientData?.map(fromDB) ?? []
+    setComContato(!!clientData?.[0] && 'nome_contato' in clientData[0])
     setClients(all.filter(c => c.ativo !== false))
     setChurned(all.filter(c => c.ativo === false))
     setChurnEvents(eventsData?.map(fromChurnDB) ?? [])
@@ -529,6 +542,7 @@ export default function Clientes({ readOnly = false, onClientCreated }: { readOn
       nome: data.nome, email: data.email || null, telefone: data.telefone || null,
       cpf_cnpj: data.cpf_cnpj || null, tipo: data.tipo, cidade: data.cidade || null,
       estado: data.estado || null, observacoes: data.observacoes || null,
+      ...(comContato ? { nome_contato: data.nome_contato?.trim() || null } : {}),
     }
     if (editId) {
       const { error: e } = await supabase.from('clients').update(payload).eq('id', editId)
@@ -682,7 +696,7 @@ export default function Clientes({ readOnly = false, onClientCreated }: { readOn
 
       {/* Modals */}
       {modal && (
-        <ClientModal initial={initial} editing={!!editId} onSave={handleSave} onClose={() => setModal(false)} />
+        <ClientModal initial={initial} editing={!!editId} comContato={comContato} onSave={handleSave} onClose={() => setModal(false)} />
       )}
       {churnTarget && (
         <ChurnModal client={churnTarget} onConfirm={handleChurn} onClose={() => setChurnTarget(null)} />

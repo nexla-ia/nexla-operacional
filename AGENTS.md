@@ -70,7 +70,7 @@ Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
 - `Cobranca.tsx` + `cobranca/`: `mensagens.ts` (3 variações por tipo, rodízio por `ref_id`), `envio.ts` e
   `EnviarWhatsApp.tsx`. Olha só o mês anterior e o atual em `cobranca_pagamentos` (o histórico antigo está incompleto).
 - Envio pelo WhatsApp: Edge Function `nexla-whatsapp-enviar` (052), instância **Nexla Tech** (Secret
-  `EVOLUTION_INSTANCE_COBRANCA`), um envio por clique, registrado em `whatsapp_envios`. **Nunca** crie envio em massa,
+  `EVOLUTION_INSTANCE`; `EVOLUTION_INSTANCE_COBRANCA` tem prioridade se existir), um envio por clique, registrado em `whatsapp_envios`. **Nunca** crie envio em massa,
   automático ou pelo número principal da Nexla.
 
 ## Antes de entregar

@@ -9,10 +9,9 @@
 // Resposta: { ok: true, envio } | { ok: false, erro, recente? }
 //
 // Segredos (Supabase › Edge Functions › Secrets), nunca no código:
-//   EVOLUTION_URL, EVOLUTION_APIKEY e
-//   EVOLUTION_INSTANCE_COBRANCA = nome da instância Nexla Tech.
-// Sem EVOLUTION_INSTANCE_COBRANCA, usa EVOLUTION_INSTANCE só se o nome dela for
-// "Nexla Tech" (a instância do Buscador não pode virar remetente por engano).
+//   EVOLUTION_URL, EVOLUTION_APIKEY e EVOLUTION_INSTANCE (instância Nexla Tech,
+//   confirmada em 04/12/2026). EVOLUTION_INSTANCE_COBRANCA, se existir, tem
+//   prioridade: use-a se um dia a cobrança precisar sair por outra instância.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -34,10 +33,7 @@ function normalizarTelefone(v: unknown): string | null {
 }
 
 function instanciaCobranca(): string | null {
-  const propria = Deno.env.get('EVOLUTION_INSTANCE_COBRANCA')?.trim()
-  if (propria) return propria
-  const geral = Deno.env.get('EVOLUTION_INSTANCE')?.trim()
-  return geral && /nexla[\s_-]*tech/i.test(geral) ? geral : null
+  return Deno.env.get('EVOLUTION_INSTANCE_COBRANCA')?.trim() || Deno.env.get('EVOLUTION_INSTANCE')?.trim() || null
 }
 
 Deno.serve(async (req) => {
@@ -92,7 +88,7 @@ Deno.serve(async (req) => {
   const instancia = instanciaCobranca()
   if (!evoUrl || !evoKey) return json({ ok: false, erro: 'Evolution não configurada nas Secrets (EVOLUTION_URL / EVOLUTION_APIKEY).' }, 500)
   if (!instancia) {
-    return json({ ok: false, erro: 'Defina a Secret EVOLUTION_INSTANCE_COBRANCA com o nome da instância Nexla Tech.' }, 500)
+    return json({ ok: false, erro: 'Evolution não configurada nas Secrets (EVOLUTION_INSTANCE).' }, 500)
   }
 
   let erro: string | null = null
@@ -128,7 +124,7 @@ function traduzirErroEvolution(status: number, corpo: string): string {
   const c = corpo.toLowerCase()
   if (c.includes('exists') && c.includes('false')) return 'Este número não tem WhatsApp.'
   if (status === 401 || status === 403) return 'A Evolution recusou a chave (EVOLUTION_APIKEY).'
-  if (status === 404) return 'Instância não encontrada na Evolution. Confira EVOLUTION_INSTANCE_COBRANCA.'
+  if (status === 404) return 'Instância não encontrada na Evolution. Confira EVOLUTION_INSTANCE.'
   if (c.includes('connection closed') || c.includes('not connected') || c.includes('close')) {
     return 'A instância Nexla Tech está desconectada. Reconecte o WhatsApp na Evolution.'
   }

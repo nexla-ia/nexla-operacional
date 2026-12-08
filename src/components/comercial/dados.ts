@@ -7,7 +7,7 @@ import type {
   CrmDesempenhoLinha, CrmMetaSemana,
 } from '../../lib/types'
 import { addDias, hojeISO } from '../crm/constants'
-import { FUNIL_PROSPECCAO, ETAPAS_PROSPECCAO, CLASSE_PADRAO, DIAS_SEMANA } from './constants'
+import { FUNIL_PROSPECCAO, ETAPAS_PROSPECCAO, CLASSE_PADRAO, DIAS_SEMANA, ETAPA } from './constants'
 
 type Resposta = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
 
@@ -144,6 +144,64 @@ export async function cancelarToquesPendentes(leadIds: string[]): Promise<string
     if (error) return error.message
   }
   return null
+}
+
+/** Onde a régua começa para quem entra num lote já criado: no D0 do lote, ou, se ele já passou,
+    o mais cedo possível sem gerar toque atrasado (o primeiro toque cai hoje). */
+export function inicioParaNovos(lote: Pick<CrmLote, 'data_disparo'>, passos: Pick<CrmCadenceStep, 'dia_offset'>[], hoje = hojeISO()): string {
+  const menor = Math.min(0, ...passos.map(p => p.dia_offset))
+  const semAtraso = addDias(hoje, -menor)
+  return lote.data_disparo >= semAtraso ? lote.data_disparo : semAtraso
+}
+
+/** Coloca leads num lote: tira de réguas antigas, move para "Na cadência" do funil Prospecção,
+    gera os toques (a partir de `inicio`, padrão o D0 do lote) e registra no histórico. */
+export async function colocarNoLote(opts: {
+  lote:     Pick<CrmLote, 'id' | 'data_disparo' | 'cadence_id' | 'segmento_id'>
+  leads:    CrmLead[]
+  passos:   CrmCadenceStep[]
+  prosp:    { funil: CrmFunnel; stages: CrmStage[] }
+  resp:     { id: string | null; nome: string | null }
+  autor:    string | null
+  historico: string
+  inicio?:  string
+}): Promise<{ erro: string | null; tarefas: CrmTask[] }> {
+  const { lote, leads, passos, prosp, resp, autor, historico } = opts
+  const ids = leads.map(l => l.id)
+  const naCadencia = prosp.stages.find(s => s.nome === ETAPA.naCadencia) ?? prosp.stages[0]
+
+  // Quem estava numa régua do CRM sai dela antes de entrar no lote
+  const erroCancel = await cancelarToquesPendentes(ids)
+  if (erroCancel) return { erro: 'falhou ao limpar réguas antigas: ' + erroCancel, tarefas: [] }
+
+  const agora = new Date().toISOString()
+  for (const pedaco of emPedacos(ids, 100)) {
+    const { error } = await supabase.from('crm_leads').update({
+      lote_id: lote.id, funil_id: prosp.funil.id, stage_id: naCadencia?.id ?? null,
+      data_entrada_etapa: agora, status: 'aberto', retomar_em: null,
+      responsavel_id: resp.id, responsavel_nome: resp.nome,
+    }).in('id', pedaco)
+    if (error) return { erro: 'falhou ao mover os leads: ' + error.message, tarefas: [] }
+    if (lote.segmento_id) {
+      await supabase.from('crm_leads').update({ segmento_id: lote.segmento_id }).in('id', pedaco).is('segmento_id', null)
+    }
+  }
+
+  // Todos os toques de uma vez: início + dia_offset, respeitando a classe
+  const linhas = montarTarefasLote({ ...lote, data_disparo: opts.inicio ?? lote.data_disparo }, leads, passos, resp)
+  const tarefas: CrmTask[] = []
+  for (const pedaco of emPedacos(linhas, 1000)) {
+    const { data, error } = await supabase.from('crm_tasks').insert(pedaco).select()
+    if (error) return { erro: 'falhou ao gerar os toques: ' + error.message, tarefas }
+    tarefas.push(...((data ?? []) as CrmTask[]))
+  }
+
+  for (const pedaco of emPedacos(ids, 200)) {
+    await supabase.from('crm_interactions').insert(pedaco.map(id => ({
+      lead_id: id, tipo: 'tarefa', conteudo: historico, autor_nome: autor,
+    })))
+  }
+  return { erro: null, tarefas }
 }
 
 /** Tira os leads do lote: cancela os toques pendentes da régua e deixa o lead na base (lote_id nulo). */

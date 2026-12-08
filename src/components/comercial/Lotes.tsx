@@ -139,6 +139,11 @@ export default function Lotes({ role, comBuscador = false, onIr }: {
         onMudancas={aplicarMudancas}
         onLeads={mudarLeads}
         onRecarregarLead={recarregarLead}
+        onAdicionados={(novos, novasTarefas) => {
+          const ids = new Set(novos.map(l => l.id))
+          setLeads(cur => [...cur.filter(l => !ids.has(l.id)), ...novos])
+          setTarefas(cur => [...cur.filter(t => !ids.has(t.lead_id) || t.concluida), ...novasTarefas])
+        }}
         onVoltar={() => setAbertoId(null)}
       />
     )

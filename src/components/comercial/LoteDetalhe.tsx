@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowLeft, Search, Check, Minus, X as XIcon, Reply, Ban, PauseCircle, Trophy, Phone, MessageCircle,
-  Instagram, Play, PlayCircle, Tag, LogOut, Loader2, Info,
+  Instagram, Play, PlayCircle, Tag, LogOut, Loader2, Info, FileSpreadsheet,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type {
@@ -24,6 +24,7 @@ import Sequencia, { type TarefaComLead } from './Sequencia'
 import ToqueDoLote, { type Ancora } from './ToqueDoLote'
 import { BotaoLigar } from './Ligacao'
 import { useLinksMateriais } from './materiaisApi'
+import AdicionarLeadsLote from './AdicionarLeadsLote'
 import { Numero, ErroBanner, inputCls } from './ui'
 
 const ETIQUETA_DECISOR = 'descobrir-decisor'
@@ -42,7 +43,7 @@ const FILTROS: { key: Filtro; label: string }[] = [
 /** Detalhe do lote: matriz lead × toque, as taxas do lote e as ações para trabalhar o lote sem sair dele. */
 export default function LoteDetalhe({
   lote, segmento, segmentos, templates, profiles, me, passos, leads, tarefas, stages,
-  onMudancas, onLeads, onRecarregarLead, onVoltar,
+  onMudancas, onLeads, onRecarregarLead, onAdicionados, onVoltar,
 }: {
   lote:      CrmLote
   segmento:  CrmSegment | null
@@ -59,6 +60,8 @@ export default function LoteDetalhe({
   /** Troca (ou tira, devolvendo null) leads no estado da tela de lotes. */
   onLeads:   (fn: (l: CrmLead) => CrmLead | null) => void
   onRecarregarLead: (id: string) => Promise<void>
+  /** Leads que entraram no lote por "Adicionar leads" e os toques gerados para eles. */
+  onAdicionados: (leads: CrmLead[], tarefas: CrmTask[]) => void
   onVoltar:  () => void
 }) {
   const [busca, setBusca]         = useState('')
@@ -72,6 +75,7 @@ export default function LoteDetalhe({
   const [processando, setProcessando] = useState(false)
   const [erro, setErro]           = useState('')
   const [aviso, setAviso]         = useState('')
+  const [adicionando, setAdicionando] = useState(false)
 
   const hoje  = hojeISO()
   const st    = STATUS_LOTE[statusLote(lote)]
@@ -295,6 +299,13 @@ export default function LoteDetalhe({
           </p>
         </div>
         <div className="flex-1" />
+        {statusLote(lote) !== 'encerrado' && (
+          <button onClick={() => setAdicionando(true)}
+            title="Importa mais uma planilha e coloca os leads novos neste lote, com os toques da régua"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] ring-1 ring-white/[0.08] hover:bg-white/[0.08] text-slate-200 text-xs font-semibold transition-colors">
+            <FileSpreadsheet className="w-4 h-4" /> Adicionar leads
+          </button>
+        )}
         <button onClick={() => executar(`${lote.nome} · toques de hoje`, deHoje)} disabled={deHoje.length === 0}
           title="Abre a sequência com os toques de hoje e os atrasados deste lote, na ordem da tabela"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold transition-colors shadow-lg shadow-indigo-500/20 disabled:shadow-none">
@@ -514,6 +525,16 @@ export default function LoteDetalhe({
       )}
 
       {/* ── Sequência (toques de hoje, selecionados ou um lead) ── */}
+      {adicionando && (
+        <AdicionarLeadsLote lote={lote} segmentos={segmentos} passos={passos} profiles={profiles} me={me}
+          noLote={leads.length} onClose={() => setAdicionando(false)}
+          onAdicionados={(novos, novasTarefas) => {
+            onAdicionados(novos, novasTarefas)
+            setAdicionando(false)
+            setAviso(`${novos.length} lead(s) adicionados ao lote.`)
+          }} />
+      )}
+
       {sequencia && (
         <Sequencia titulo={sequencia.titulo} tarefas={sequencia.tarefas} templates={templates} segmentos={segmentos}
           stages={stages} me={me} segmentoPadraoId={lote.segmento_id} voltarPara="o lote"

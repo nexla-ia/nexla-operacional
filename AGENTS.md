@@ -62,6 +62,9 @@ Plano em `docs/PLANO_COMERCIAL.md` (fases 1–3) e `docs/FASE_4_GESTOR_IA.md`.
   - Materiais (051): aba Materiais de Segmentos e `BotaoMateriais` em `Materiais.tsx`; dados, upload e links em
     `materiaisApi.ts` (mesmo motivo do Buscador). Bucket privado `comercial-materiais`: só URL assinada, gerada ao
     abrir/copiar; `{{material:chave}}` é resolvido por `useLinksMateriais` antes de `renderizar`.
+  - Lotes: colocar leads num lote (novo ou já criado) passa por `colocarNoLote` em `dados.ts`. "Adicionar leads"
+    (`AdicionarLeadsLote.tsx`) importa outra planilha; se o lote já começou, os novos entram na régua a partir
+    de hoje (`inicioParaNovos`), sem toque atrasado.
   - Guias das telas (`GuiaDaTela` em `ui.tsx`, textos e tooltips em `guias.ts`): ao criar uma tela nova do
     Comercial, acrescente o texto lá e o cartão no topo.
 

@@ -10,10 +10,10 @@ import { addDias, canalOf, fmtDataBR, hojeISO } from '../crm/constants'
 import { normalizarTexto } from '../crm/planilha'
 import Modal from '../crm/Modal'
 import ImportarModal from '../crm/ImportarModal'
-import { ETAPA, LIMITE_LOTE, labelD } from './constants'
+import { LIMITE_LOTE, labelD } from './constants'
 import {
   buscarTodos, garantirFunilProspeccao, proximaTerca, diaSemana, passoValeParaClasse,
-  montarTarefasLote, cancelarToquesPendentes, type Eu,
+  colocarNoLote, type Eu,
 } from './dados'
 import ClassificarSemClasse from './ClassificarSemClasse'
 import { inputCls, selectCls, rotuloCls } from './ui'
@@ -169,7 +169,6 @@ export default function NovoLoteModal({ segmentos, cadences, passos, profiles, l
 
   async function criar() {
     if (escolhidos.length === 0 || !prosp) return
-    const naCadencia = prosp.stages.find(s => s.nome === ETAPA.naCadencia) ?? prosp.stages[0]
     setSalvando(true)
     setErro('')
 
@@ -184,38 +183,12 @@ export default function NovoLoteModal({ segmentos, cadences, passos, profiles, l
     }).select().single()
     if (error || !novo) { setErro('Erro ao criar o lote: ' + (error?.message ?? '')); setSalvando(false); return }
     const lote = novo as CrmLote
-    const ids = escolhidos.map(l => l.id)
-
-    // Quem estava numa régua do CRM sai dela antes de entrar no lote
-    const erroCancel = await cancelarToquesPendentes(ids)
-    if (erroCancel) { setErro('Lote criado, mas falhou ao limpar réguas antigas: ' + erroCancel); setSalvando(false); return }
-
-    const agora = new Date().toISOString()
-    for (const pedaco of emPedacos(ids, 100)) {
-      const { error: e1 } = await supabase.from('crm_leads').update({
-        lote_id: lote.id, funil_id: prosp.funil.id, stage_id: naCadencia?.id ?? null,
-        data_entrada_etapa: agora, status: 'aberto', retomar_em: null,
-        responsavel_id: respId || null, responsavel_nome: resp?.full_name ?? null,
-      }).in('id', pedaco)
-      if (e1) { setErro('Lote criado, mas falhou ao mover os leads: ' + e1.message); setSalvando(false); return }
-      if (segmentoId) {
-        await supabase.from('crm_leads').update({ segmento_id: segmentoId }).in('id', pedaco).is('segmento_id', null)
-      }
-    }
-
-    // Todos os toques de uma vez: data_disparo + dia_offset, respeitando a classe
-    const linhas = montarTarefasLote(lote, escolhidos, passosRegua, { id: respId || null, nome: resp?.full_name ?? null })
-    for (const pedaco of emPedacos(linhas, 1000)) {
-      const { error: e2 } = await supabase.from('crm_tasks').insert(pedaco)
-      if (e2) { setErro('Lote criado, mas falhou ao gerar os toques: ' + e2.message); setSalvando(false); return }
-    }
-
-    const texto = `Entrou no lote "${lote.nome}" · disparo ${diaSemana(disparo)} ${fmtDataBR(disparo)}`
-    for (const pedaco of emPedacos(ids, 200)) {
-      await supabase.from('crm_interactions').insert(pedaco.map(id => ({
-        lead_id: id, tipo: 'tarefa', conteudo: texto, autor_nome: me?.nome ?? null,
-      })))
-    }
+    const r = await colocarNoLote({
+      lote, leads: escolhidos, passos: passosRegua, prosp,
+      resp: { id: respId || null, nome: resp?.full_name ?? null }, autor: me?.nome ?? null,
+      historico: `Entrou no lote "${lote.nome}" · disparo ${diaSemana(disparo)} ${fmtDataBR(disparo)}`,
+    })
+    if (r.erro) { setErro('Lote criado, mas ' + r.erro); setSalvando(false); return }
 
     setSalvando(false)
     onCreated(lote)

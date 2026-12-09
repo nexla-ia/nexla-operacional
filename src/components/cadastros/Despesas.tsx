@@ -35,11 +35,12 @@ function ExpenseModal({ initial, editing, tipo, onSave, onClose }: {
   initial: Omit<Expense, 'id'>
   editing: boolean
   tipo: 'fixa' | 'avulsa'
-  onSave: (d: Omit<Expense, 'id'>) => Promise<void>
+  onSave: (d: Omit<Expense, 'id'>) => Promise<string | null>
   onClose: () => void
 }) {
   const [form, setForm]     = useState({ ...initial, tipo })
   const [saving, setSaving] = useState(false)
+  const [erro, setErro]     = useState('')
   const set = (k: keyof Omit<Expense, 'id'>, v: string | number | undefined) =>
     setForm(f => ({ ...f, [k]: v }))
 
@@ -47,11 +48,13 @@ function ExpenseModal({ initial, editing, tipo, onSave, onClose }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (isFixa && !form.dia_vencimento) return
-    if (!isFixa && !form.data) return
+    setErro('')
+    if (isFixa && !form.dia_vencimento) { setErro('Escolha o dia do mês.'); return }
+    if (!isFixa && !form.data) { setErro('Informe a data.'); return }
     setSaving(true)
-    await onSave(form)
+    const falha = await onSave(form)
     setSaving(false)
+    if (falha) setErro(falha)
   }
 
   return (
@@ -151,6 +154,12 @@ function ExpenseModal({ initial, editing, tipo, onSave, onClose }: {
               value={form.categoria} onChange={e => set('categoria', e.target.value)} />
           </div>
 
+          {erro && (
+            <p className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs">
+              {erro}
+            </p>
+          )}
+
           <div className="flex gap-3 pt-1">
             <button type="submit" disabled={saving}
               className="flex-1 py-2.5 rounded-xl text-white text-sm font-semibold btn-shimmer shadow-lg shadow-indigo-500/25 disabled:opacity-60 hover:-translate-y-0.5 transition-all duration-300">
@@ -201,12 +210,16 @@ export default function Despesas() {
     setLoading(false)
   }
 
-  async function handleSave(data: Omit<Expense, 'id'>) {
+  async function handleSave(data: Omit<Expense, 'id'>): Promise<string | null> {
     setError('')
+    const valor = parseBRL(data.valor)
+    if (valor == null) return 'Informe o valor.'
     const payload = {
       descricao:      data.descricao,
-      valor:          parseBRL(data.valor),
-      data:           data.tipo === 'avulsa' ? (data.data || null) : null,
+      valor,
+      // expenses.data é obrigatória no banco: a fixa guarda o dia em que foi cadastrada
+      // (as telas só usam a data das avulsas; a fixa vale pelo dia_vencimento).
+      data:           data.tipo === 'avulsa' ? (data.data || null) : (data.data || HOJE_ISO),
       categoria:      data.categoria || null,
       tipo:           data.tipo,
       dia_vencimento: data.tipo === 'fixa' ? (data.dia_vencimento ?? null) : null,
@@ -214,14 +227,15 @@ export default function Despesas() {
     }
     if (editId) {
       const { error } = await supabase.from('expenses').update(payload).eq('id', editId)
-      if (error) { setError('Erro ao salvar.'); return }
-      setItems(is => is.map(i => i.id === editId ? { ...data, id: editId } : i))
+      if (error) return `Não foi possível salvar: ${error.message}`
+      setItems(is => is.map(i => i.id === editId ? { ...data, data: payload.data ?? '', id: editId } : i))
     } else {
       const { data: row, error } = await supabase.from('expenses').insert(payload).select().single()
-      if (error || !row) { setError('Erro ao criar.'); return }
+      if (error || !row) return `Não foi possível criar: ${error?.message ?? 'sem resposta do banco'}`
       setItems(is => [fromDB(row), ...is])
     }
     setModal(false)
+    return null
   }
 
   async function del(id: string) {
